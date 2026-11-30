@@ -13,7 +13,6 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Added
 ### Fixed
 ### Changed
-- Node coverage measures each npm workspace separately, Overall summed from counts (#73)
 ### Deprecated
 ### Removed
 ### Deployment Changes
@@ -21,6 +20,10 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 <!--
 Releases that have at least been deployed to staging, BUT NOT necessarily released to live.  Changes should be moved from [Unreleased] into here as they are merged into the appropriate release branch
 -->
+
+## [0.0.13] - 2026-11-30
+### Changed
+- Node coverage measures each npm workspace separately, Overall summed from counts (#73)
 
 ## [0.0.12] - 2026-11-28
 ### Added
