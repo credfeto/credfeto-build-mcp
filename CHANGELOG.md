@@ -13,6 +13,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Added
 ### Fixed
 ### Changed
+- Node coverage tool measures each npm workspace separately (#73)
 ### Deprecated
 ### Removed
 ### Deployment Changes
