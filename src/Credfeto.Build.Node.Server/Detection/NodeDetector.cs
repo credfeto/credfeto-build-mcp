@@ -83,9 +83,13 @@ public static class NodeDetector
         );
         (string? coverageFile, string? coverageFileError) = ValidCoverageFile(overrides);
         (int? memoryPerWorkerMb, string? memoryError) = ValidMemoryPerWorker(overrides);
+        string? excludeError = UnknownCoverageExclusions(packages: packages, overrides: overrides);
         string? error = Combine(
-            first: Combine(first: Combine(first: loadErrors, second: packagesError), second: coverageFileError),
-            second: memoryError
+            first: Combine(
+                first: Combine(first: Combine(first: loadErrors, second: packagesError), second: coverageFileError),
+                second: memoryError
+            ),
+            second: excludeError
         );
 
         if (packages.Count == 0)
@@ -138,7 +142,24 @@ public static class NodeDetector
             CoverageScript = overrides?.CoverageScript,
             CoverageFile = coverageFile,
             MemoryPerWorkerMb = memoryPerWorkerMb,
+            CoverageExclude = overrides?.CoverageExclude ?? [],
         };
+    }
+
+    // An exclusion that matches no package's name or directory excludes nothing, which is most likely a typing error
+    private static string? UnknownCoverageExclusions(IReadOnlyList<NodePackage> packages, NodeOverrides? overrides)
+    {
+        if (overrides?.CoverageExclude is not { Count: > 0 } excluded)
+        {
+            return null;
+        }
+
+        string[] unknown = [.. excluded.Where(entry => !packages.Any(package => package.IsNamedBy(entry)))];
+
+        return unknown.Length == 0
+            ? null
+            : "node.coverageExclude names packages that were not found: "
+                + string.Join(separator: ", ", value: unknown);
     }
 
     // The overrides' packages narrow the detected ones and never add any; a name that matches nothing is reported

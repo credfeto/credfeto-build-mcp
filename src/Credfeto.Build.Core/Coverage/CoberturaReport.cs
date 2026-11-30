@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -19,5 +20,28 @@ public sealed record CoberturaReport(IReadOnlyList<CoberturaPackage> Packages)
         }
 
         return new([new CoberturaPackage(Name: name, Lines: lines)]);
+    }
+
+    // Only the lines of files under the directory, given relative to the report's root as Cobertura filenames are.
+    // The trailing separator keeps packages/web from also matching packages/web-admin
+    public CoberturaReport Within(string directory)
+    {
+        string prefix = Normalise(directory).TrimEnd('/') + "/";
+
+        return new([
+            .. this.Packages.Select(package => new CoberturaPackage(
+                Name: package.Name,
+                Lines: package
+                    .Lines.Where(line =>
+                        Normalise(line.Key.File).StartsWith(value: prefix, comparisonType: StringComparison.Ordinal)
+                    )
+                    .ToDictionary(keySelector: static line => line.Key, elementSelector: static line => line.Value)
+            )),
+        ]);
+    }
+
+    private static string Normalise(string path)
+    {
+        return path.Replace(oldChar: '\\', newChar: '/');
     }
 }

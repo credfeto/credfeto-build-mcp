@@ -52,6 +52,19 @@ public sealed class CoverageAggregatorTests : TestBase
     }
 
     [Fact]
+    public async Task AReportWithinADirectoryCountsOnlyThatDirectorysLinesAsync()
+    {
+        CoberturaReport report = await this.ParseAsync(CoberturaSamples.WORKSPACES);
+
+        CoverageSummary summary = CoverageAggregator.Combine([
+            report.Within("packages/web/").AsComponent("@example/web"),
+        ]);
+
+        // packages/web-admin shares the prefix but is another workspace; a Windows separator still matches
+        Assert.Equal(expected: new("@example/web", 2, 3, 66.67d), actual: Assert.Single(summary.Assemblies));
+    }
+
+    [Fact]
     public static void NoReportsGiveZeroOverall()
     {
         CoverageSummary summary = CoverageAggregator.Combine([]);

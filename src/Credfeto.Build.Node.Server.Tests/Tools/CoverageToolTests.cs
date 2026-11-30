@@ -111,7 +111,7 @@ public sealed class CoverageToolTests : TestBase, IDisposable
     }
 
     [Fact]
-    public async Task ARootCoverageScriptRunsOnceAtTheRootAsync()
+    public async Task WorkspacesRunTheirOwnScriptsEvenWhenTheRootHasOneAsync()
     {
         CallToolResult result = await this.CallAsync(
             repository: this.Workspace(coverageScript: null, coverageFile: null),
@@ -121,9 +121,236 @@ public sealed class CoverageToolTests : TestBase, IDisposable
         Assert.False(condition: result.IsError, userMessage: Text(result));
         JobDefinition definition = Assert.Single(this._runner.Started);
         Assert.Equal(
+            expected: ["restore .", "test:coverage " + WEB, "test:coverage " + CORE],
+            actual: definition.Steps.Select(static step => step.Name),
+            comparer: StringComparer.Ordinal
+        );
+        Assert.Equal(
+            expected:
+            [
+                this.InRepository("packages/web/coverage/cobertura-coverage.xml"),
+                this.InRepository("packages/core/coverage/cobertura-coverage.xml"),
+            ],
+            actual: definition.CoverageFiles,
+            comparer: StringComparer.Ordinal
+        );
+        Assert.Empty(definition.CoverageComponentDirectories ?? new Dictionary<string, string>(StringComparer.Ordinal));
+        Assert.All(collection: definition.Steps, action: static step => Assert.Null(step.MoveFileAfter));
+    }
+
+    [Fact]
+    public async Task TheRootScriptMeasuresEachWorkspaceWithoutAScriptOfItsOwnAsync()
+    {
+        CallToolResult result = await this.CallAsync(
+            repository: this.ScopedWorkspace(NodeTestRunner.Vitest),
+            arguments: Arguments()
+        );
+
+        Assert.False(condition: result.IsError, userMessage: Text(result));
+        JobDefinition definition = Assert.Single(this._runner.Started);
+        Assert.Equal(
+            expected:
+            [
+                "restore .",
+                "test:coverage " + ROOT + " packages/web",
+                "test:coverage " + ROOT + " packages/core",
+            ],
+            actual: definition.Steps.Select(static step => step.Name),
+            comparer: StringComparer.Ordinal
+        );
+        Assert.Equal(
+            expected: ["run", "test:coverage", "--", "--maxWorkers=2", "packages/web"],
+            actual: definition.Steps[1].Arguments,
+            comparer: StringComparer.Ordinal
+        );
+
+        string rootReport = this.InRepository("coverage/cobertura-coverage.xml");
+        string webReport = this.InRepository("packages/web/coverage/cobertura-coverage.xml");
+        string coreReport = this.InRepository("packages/core/coverage/cobertura-coverage.xml");
+        Assert.Equal(
+            expected: new StepFileMove(Source: rootReport, Destination: webReport),
+            actual: definition.Steps[1].MoveFileAfter
+        );
+        Assert.Equal(
+            expected: new StepFileMove(Source: rootReport, Destination: coreReport),
+            actual: definition.Steps[2].MoveFileAfter
+        );
+        Assert.Equal(
+            expected: [webReport, coreReport],
+            actual: definition.CoverageFiles,
+            comparer: StringComparer.Ordinal
+        );
+        Assert.NotNull(definition.CoverageComponents);
+        Assert.Equal(expected: WEB, actual: definition.CoverageComponents[webReport]);
+        Assert.Equal(expected: CORE, actual: definition.CoverageComponents[coreReport]);
+        Assert.NotNull(definition.CoverageComponentDirectories);
+        Assert.Equal(expected: "packages/web", actual: definition.CoverageComponentDirectories[webReport]);
+        Assert.Equal(expected: "packages/core", actual: definition.CoverageComponentDirectories[coreReport]);
+        Assert.Null(definition.Note);
+    }
+
+    [Fact]
+    public async Task AWorkspaceTheRootCannotLimitItsRunToIsNamedInTheNoteAsync()
+    {
+        NodeRepository scoped = this.Workspace(
+            coverageScript: null,
+            coverageFile: null,
+            rootScripts: [NodeScripts.TEST_COVERAGE],
+            rootRunner: NodeTestRunner.Unknown,
+            packageScripts: [NodeScripts.TEST]
+        );
+        NodeRepository repository = scoped with
+        {
+            Packages =
+            [
+                scoped.Packages[0],
+                scoped.Packages[1] with
+                {
+                    Scripts = [NodeScripts.TEST, NodeScripts.TEST_COVERAGE],
+                    ScriptNames = [NodeScripts.TEST, NodeScripts.TEST_COVERAGE],
+                },
+                scoped.Packages[2],
+            ],
+        };
+
+        CallToolResult result = await this.CallAsync(repository: repository, arguments: Arguments());
+
+        Assert.False(condition: result.IsError, userMessage: Text(result));
+        JobDefinition definition = Assert.Single(this._runner.Started);
+        Assert.Equal(
+            expected: ["restore .", "test:coverage " + WEB],
+            actual: definition.Steps.Select(static step => step.Name),
+            comparer: StringComparer.Ordinal
+        );
+        Assert.NotNull(definition.Note);
+        Assert.Contains(
+            expectedSubstring: CORE,
+            actualString: definition.Note,
+            comparisonType: StringComparison.Ordinal
+        );
+        Assert.Contains(
+            expectedSubstring: "node.coverageExclude",
+            actualString: definition.Note,
+            comparisonType: StringComparison.Ordinal
+        );
+        Assert.DoesNotContain(
+            expectedSubstring: WEB,
+            actualString: definition.Note,
+            comparisonType: StringComparison.Ordinal
+        );
+    }
+
+    [Theory]
+    [InlineData(CORE)]
+    [InlineData("packages/core")]
+    public async Task AnExcludedWorkspaceIsNeitherMeasuredNorNamedAsync(string exclusion)
+    {
+        NodeRepository repository = this.ScopedWorkspace(NodeTestRunner.Vitest) with { CoverageExclude = [exclusion] };
+
+        CallToolResult result = await this.CallAsync(repository: repository, arguments: Arguments());
+
+        Assert.False(condition: result.IsError, userMessage: Text(result));
+        JobDefinition definition = Assert.Single(this._runner.Started);
+        Assert.Equal(
+            expected: ["restore .", "test:coverage " + ROOT + " packages/web"],
+            actual: definition.Steps.Select(static step => step.Name),
+            comparer: StringComparer.Ordinal
+        );
+        Assert.Null(definition.Note);
+        Assert.DoesNotContain(
+            expected: CORE,
+            collection: PackageChoices(this.Tools(repository)),
+            comparer: StringComparer.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task ARepositoryWithoutWorkspacesRunsItsRootScriptAsync()
+    {
+        NodeRepository repository = new(
+            RepositoryRoot: this._repository.Path,
+            InstallRoots: [new NodeInstallRoot(RelativeDirectory: ".", LockFile: "package-lock.json")],
+            Packages:
+            [
+                new NodePackage(Name: ROOT, RelativeDirectory: ".", Scripts: [NodeScripts.TEST_COVERAGE])
+                {
+                    ScriptNames = [NodeScripts.TEST_COVERAGE],
+                    TestRunner = NodeTestRunner.Vitest,
+                },
+            ],
+            Timeout: TimeSpan.FromMinutes(30)
+        );
+
+        CallToolResult result = await this.CallAsync(repository: repository, arguments: Arguments());
+
+        Assert.False(condition: result.IsError, userMessage: Text(result));
+        JobDefinition definition = Assert.Single(this._runner.Started);
+        Assert.Equal(
+            expected: ["restore .", "test:coverage " + ROOT],
+            actual: definition.Steps.Select(static step => step.Name),
+            comparer: StringComparer.Ordinal
+        );
+        Assert.Equal(
             expected: [this.InRepository("coverage/cobertura-coverage.xml")],
             actual: definition.CoverageFiles,
             comparer: StringComparer.Ordinal
+        );
+        Assert.Empty(definition.CoverageReportRemovedComponents);
+    }
+
+    [Fact]
+    public async Task CoverageOfOneWorkspaceRemovesItsInstallRootsRowAsync()
+    {
+        CallToolResult result = await this.CallAsync(
+            repository: this.ScopedWorkspace(NodeTestRunner.Jest),
+            arguments: Arguments(("package", WEB))
+        );
+
+        Assert.False(condition: result.IsError, userMessage: Text(result));
+        JobDefinition definition = Assert.Single(this._runner.Started);
+        Assert.Equal(expected: WEB, actual: definition.CoverageReportComponent);
+        Assert.Equal(
+            expected: [ROOT],
+            actual: definition.CoverageReportRemovedComponents,
+            comparer: StringComparer.Ordinal
+        );
+        Assert.Equal(
+            expected: ["restore .", "test:coverage " + ROOT + " packages/web"],
+            actual: definition.Steps.Select(static step => step.Name),
+            comparer: StringComparer.Ordinal
+        );
+    }
+
+    [Fact]
+    public void AnInstallRootWithWorkspacesIsNotAChoice()
+    {
+        Assert.Equal(
+            expected: [ScriptTargets.ALL, CORE, WEB],
+            actual: PackageChoices(this.Tools(this.Workspace(coverageScript: null, coverageFile: null))),
+            comparer: StringComparer.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task AStaleInstallRootReportIsDeletedBeforeAScopedRunAsync()
+    {
+        string stale = this.InRepository("coverage/cobertura-coverage.xml");
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(stale)!);
+        await File.WriteAllTextAsync(
+            path: stale,
+            contents: "<coverage />",
+            cancellationToken: this.CancellationToken()
+        );
+
+        CallToolResult result = await this.CallAsync(
+            repository: this.ScopedWorkspace(NodeTestRunner.Vitest),
+            arguments: Arguments(("package", WEB))
+        );
+
+        Assert.False(condition: result.IsError, userMessage: Text(result));
+        Assert.False(
+            condition: File.Exists(stale),
+            userMessage: "an earlier run's report must not be moved in as this run's"
         );
     }
 
@@ -234,6 +461,39 @@ public sealed class CoverageToolTests : TestBase, IDisposable
         Assert.False(condition: File.Exists(stale), userMessage: "an earlier run's report must not be read");
     }
 
+    [Fact]
+    public async Task ARepositoryThatLostItsCoverageScriptsSinceTheToolWasOfferedStartsNoJobAsync()
+    {
+        NodeRepository unmeasurable = this.Workspace(
+            coverageScript: null,
+            coverageFile: null,
+            rootScripts: [],
+            rootRunner: NodeTestRunner.Vitest,
+            packageScripts: [NodeScripts.TEST]
+        );
+        CoverageTool tool = new(
+            repository: this.Workspace(coverageScript: null, coverageFile: null),
+            context: TestTools.Context(
+                detection: TestTools.Detected(unmeasurable),
+                runner: this._runner,
+                npm: TestTools.FakeNpm
+            )
+        );
+
+        CallToolResult result = await tool.CallAsync(
+            arguments: Arguments(("package", ScriptTargets.ALL)),
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.True(condition: result.IsError, userMessage: Text(result));
+        Assert.Contains(
+            expectedSubstring: "No package has the script this tool runs any more",
+            actualString: Text(result),
+            comparisonType: StringComparison.Ordinal
+        );
+        Assert.Empty(this._runner.Started);
+    }
+
     private NodeRepository Workspace(string? coverageScript, string? coverageFile)
     {
         return this.Workspace(
@@ -245,14 +505,45 @@ public sealed class CoverageToolTests : TestBase, IDisposable
 
     private NodeRepository Workspace(string? coverageScript, string? coverageFile, string[] rootScripts)
     {
-        string[] packageScripts = [NodeScripts.TEST, NodeScripts.TEST_COVERAGE];
+        return this.Workspace(
+            coverageScript: coverageScript,
+            coverageFile: coverageFile,
+            rootScripts: rootScripts,
+            rootRunner: NodeTestRunner.Vitest,
+            packageScripts: [NodeScripts.TEST, NodeScripts.TEST_COVERAGE]
+        );
+    }
 
+    // A workspace whose packages have no coverage script of their own, so the install root's script measures them
+    private NodeRepository ScopedWorkspace(NodeTestRunner rootRunner)
+    {
+        return this.Workspace(
+            coverageScript: null,
+            coverageFile: null,
+            rootScripts: [NodeScripts.TEST_COVERAGE],
+            rootRunner: rootRunner,
+            packageScripts: [NodeScripts.TEST]
+        );
+    }
+
+    private NodeRepository Workspace(
+        string? coverageScript,
+        string? coverageFile,
+        string[] rootScripts,
+        NodeTestRunner rootRunner,
+        string[] packageScripts
+    )
+    {
         return new(
             RepositoryRoot: this._repository.Path,
             InstallRoots: [new NodeInstallRoot(RelativeDirectory: ".", LockFile: "package-lock.json")],
             Packages:
             [
-                new NodePackage(Name: ROOT, RelativeDirectory: ".", Scripts: rootScripts) { ScriptNames = rootScripts },
+                new NodePackage(Name: ROOT, RelativeDirectory: ".", Scripts: rootScripts)
+                {
+                    ScriptNames = rootScripts,
+                    TestRunner = rootRunner,
+                },
                 new NodePackage(Name: WEB, RelativeDirectory: "packages/web", Scripts: packageScripts)
                 {
                     ScriptNames = packageScripts,
@@ -287,6 +578,20 @@ public sealed class CoverageToolTests : TestBase, IDisposable
             runner: this._runner,
             npm: TestTools.FakeNpm
         );
+    }
+
+    private static IReadOnlyList<string> PackageChoices(IReadOnlyList<McpServerTool> tools)
+    {
+        return
+        [
+            .. TestTools
+                .Find(tools: tools, name: ToolNames.COVERAGE)
+                .ProtocolTool.InputSchema.GetProperty("properties")
+                .GetProperty("package")
+                .GetProperty("enum")
+                .EnumerateArray()
+                .Select(static choice => choice.GetString() ?? string.Empty),
+        ];
     }
 
     private ValueTask<CallToolResult> CallAsync(NodeRepository repository, Dictionary<string, JsonElement> arguments)

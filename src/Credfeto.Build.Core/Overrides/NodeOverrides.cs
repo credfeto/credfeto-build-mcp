@@ -13,5 +13,6 @@ public sealed record NodeOverrides(
     string? CoverageScript,
     string? CoverageFile,
     int? TimeoutMinutes,
-    int? MemoryPerWorkerMb
+    int? MemoryPerWorkerMb,
+    IReadOnlyList<string>? CoverageExclude
 );

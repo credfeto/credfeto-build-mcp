@@ -327,6 +327,12 @@ public sealed class JobRunner : IJobRunner, IAsyncDisposable
             job.CompleteStep(
                 new(Name: step.Name, CommandLine: step.CommandLine, ExitCode: exitCode, DurationSeconds: duration)
             );
+
+            if (step.MoveFileAfter is { } move)
+            {
+                await MoveFileAsync(job: job, move: move);
+            }
+
             bool stepFailed = exitCode != 0;
             failed |= stepFailed;
 
@@ -336,6 +342,32 @@ public sealed class JobRunner : IJobRunner, IAsyncDisposable
         }
 
         return failed;
+    }
+
+    // A step that wrote nothing (killed, or failed before reporting) leaves nothing to move, and the missing file is
+    // reported when coverage is read
+    private static async ValueTask MoveFileAsync(RunningJob job, StepFileMove move)
+    {
+        if (!File.Exists(move.Source))
+        {
+            return;
+        }
+
+        try
+        {
+            if (Path.GetDirectoryName(move.Destination) is { Length: > 0 } directory)
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            File.Move(sourceFileName: move.Source, destFileName: move.Destination, overwrite: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            await job.Capture.WriteHeaderAsync(
+                "[could not move " + move.Source + " to " + move.Destination + ": " + exception.Message + "]"
+            );
+        }
     }
 
     private static async ValueTask<CoverageSummary?> CollectCoverageAsync(
@@ -393,11 +425,17 @@ public sealed class JobRunner : IJobRunner, IAsyncDisposable
 
     private static CoberturaReport Component(JobDefinition definition, string file, CoberturaReport report)
     {
+        CoberturaReport limited =
+            definition.CoverageComponentDirectories is { } directories
+            && directories.TryGetValue(key: file, value: out string? directory)
+                ? report.Within(directory)
+                : report;
+
         return
             definition.CoverageComponents is { } components
             && components.TryGetValue(key: file, value: out string? component)
-            ? report.AsComponent(component)
-            : report;
+            ? limited.AsComponent(component)
+            : limited;
     }
 
     private async ValueTask WriteCoverageReportAsync(
@@ -494,6 +532,7 @@ public sealed class JobRunner : IJobRunner, IAsyncDisposable
             path: path,
             language: language,
             row: CoverageRow.Measured(name: row.Name, covered: row.LinesCovered, coverable: row.LinesValid),
+            removed: job.Definition.CoverageReportRemovedComponents,
             headSha: headSha,
             capturedOn: this.CapturedOn(),
             timeProvider: this._timeProvider,

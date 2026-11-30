@@ -328,6 +328,34 @@ public sealed class NodeDetectorTests : TestBase, IDisposable
     }
 
     [Fact]
+    public async Task TheCoverageExclusionsAreCarriedToTheRepositoryAsync()
+    {
+        await NpmRepository.WriteAsync(repository: this._repository, cancellationToken: this.CancellationToken());
+        await this.WriteOverridesAsync("""{ "node": { "coverageExclude": ["example"] } }""");
+
+        NodeDetection detection = await this.DetectAsync();
+
+        NodeRepository repository = Assert.IsType<NodeRepository>(detection.Repository);
+        Assert.Equal(expected: ["example"], actual: repository.CoverageExclude, comparer: StringComparer.Ordinal);
+        Assert.Null(detection.OverridesError);
+    }
+
+    [Fact]
+    public async Task ACoverageExclusionThatNamesNoPackageIsReportedAsync()
+    {
+        await NpmRepository.WriteAsync(repository: this._repository, cancellationToken: this.CancellationToken());
+        await this.WriteOverridesAsync("""{ "node": { "coverageExclude": ["example", "@example/gone", "gone"] } }""");
+
+        NodeDetection detection = await this.DetectAsync();
+
+        _ = Assert.IsType<NodeRepository>(detection.Repository);
+        Assert.Equal(
+            expected: "node.coverageExclude names packages that were not found: @example/gone, gone",
+            actual: detection.OverridesError
+        );
+    }
+
+    [Fact]
     public async Task TheMemoryPerWorkerOverrideIsCarriedToTheRepositoryAsync()
     {
         await NpmRepository.WriteAsync(repository: this._repository, cancellationToken: this.CancellationToken());
