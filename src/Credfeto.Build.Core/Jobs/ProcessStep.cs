@@ -15,6 +15,9 @@ public sealed record ProcessStep(
     // When set, a failure of this step ends the job even if the job continues on failure
     public bool StopJobOnFailure { get; init; }
 
+    // When set, moved once the step ends whatever its exit code, so a later step writing the same file cannot replace it
+    public StepFileMove? MoveFileAfter { get; init; }
+
     public string CommandLine =>
         this.Arguments.Count == 0
             ? this.FileName

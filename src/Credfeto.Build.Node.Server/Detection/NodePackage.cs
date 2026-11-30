@@ -29,6 +29,13 @@ public sealed record NodePackage(string Name, string RelativeDirectory, IReadOnl
     // The root package of its install root, as opposed to one of its workspaces
     public bool IsInstallRoot => StringComparer.Ordinal.Equals(x: this.RelativeDirectory, y: this.InstallRoot);
 
+    // An override names a package by its name or by its directory relative to the repository root
+    public bool IsNamedBy(string entry)
+    {
+        return StringComparer.Ordinal.Equals(x: this.Name, y: entry)
+            || StringComparer.Ordinal.Equals(x: this.RelativeDirectory, y: entry);
+    }
+
     public bool HasScript(string name)
     {
         return this.Scripts.Contains(value: name, comparer: StringComparer.Ordinal)

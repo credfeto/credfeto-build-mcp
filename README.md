@@ -213,7 +213,8 @@ executable. `enabled: false` turns the server off for the repository. `solution`
 the repository. `timeoutMinutes` is clamped to 1-240.
 
 Each language's section is read on its own, so the file can also carry a `node` section (`enabled`, `packages`,
-`testScript`, `coverageScript`, `coverageFile`, `memoryPerWorkerMb`, `timeoutMinutes`) for the Node server, and a
+`testScript`, `coverageScript`, `coverageFile`, `coverageExclude`, `memoryPerWorkerMb`, `timeoutMinutes`) for the Node
+server, and a
 `python` section, without
 the .NET server rejecting it. An unknown property inside the `dotnet` section, or a `dotnet` value of the wrong type,
 makes the server ignore only that section. An unknown top-level setting is reported but leaves the known sections in
@@ -336,7 +337,9 @@ restores, builds, lints, tests and measures coverage for them, and adds or updat
   reported.
 - **Overrides:** the `node` section of `.ai/commands.json` applies `enabled`, `packages` (narrows the detected
   packages by name, and reports any name that matches nothing), `testScript` (the script `test` runs instead of its
-  own choice, for the packages that already have it; an override selects, it never adds), `memoryPerWorkerMb` (the
+  own choice, for the packages that already have it; an override selects, it never adds), `coverageExclude` (packages,
+  by name or directory, that the `coverage` tool leaves out; see Node coverage below; an entry that matches no package
+  is reported), `memoryPerWorkerMb` (the
   memory budget of one test worker; see Test workers and memory below; a value that is not positive is reported and
   the automatic budget used) and `timeoutMinutes` (default 30, at most 240).
 
@@ -359,7 +362,7 @@ watched directory, or by the next `detect` call, which always detects afresh.
 | --- | --- | --- |
 | `add_package` | `package_id`, `version` (optional), `dev`, `package` | `npm install <id>@<version>` into one package's `package.json` (`--save-dev` with `dev`), then lists the version installed. |
 | `build` | `package`, `args` (optional list) | `npm run build`, with `args` after `--`; offered only when some package has a `build` script. See Script arguments below. |
-| `coverage` | `package` | Runs the package's own coverage script and reads the Cobertura report it writes; offered only when some package has a `test:coverage` script, or the script `node.coverageScript` names. With `package` `all`, a successful run always writes the `## Node` section of `COVERAGE.md`; a single-package run replaces only its own row. See Node coverage below. |
+| `coverage` | `package` | Measures each package as its own row, one run per package: the package's own coverage script, otherwise its install root's script limited to the package's directory. Reads the Cobertura report each run writes; offered only when some package can be measured. With `package` `all`, a successful run always writes the `## Node` section of `COVERAGE.md`; a single-package run replaces only its own row. See Node coverage below. |
 | `detect` | none | Lists the install roots and their lock files, the packages with their directories, install roots, scripts and test runners, the timeout and any overrides error, as they are now. |
 | `job_result`, `job_status` | `id`; `wait_seconds` on `job_result` | As for the .NET server: `job_result` waits for the job to finish. |
 | `lint` | `package`, `args` (optional list) | `npm run lint`, with `args` after `--`; offered only when some package has a `lint` script. See Script arguments below. |
@@ -372,7 +375,8 @@ Every tool except `detect`, `job_status` and `job_result` starts a job and retur
 
 - **`package`:** `all`, or one of the packages that has the script. A workspace package runs from its install root
   with `--workspace=<directory>`. For `all`, an install root whose own package has the script runs it once at the
-  root, as the pre-commit hook does, otherwise each workspace package with the script runs.
+  root, as the pre-commit hook does, otherwise each workspace package with the script runs. The `coverage` tool
+  differs: it measures each workspace package on its own, and an install root with workspaces is not a choice.
 - **Installing first:** `build`, `lint`, `test` and `typecheck` run `npm ci --ignore-scripts` first when
   `node_modules/.package-lock.json` is missing or older than the lock file, so a test run does not reinstall every
   time. A failed install stops the job.
@@ -442,17 +446,36 @@ holds instead:
 ### Node coverage
 
 The `coverage` tool only runs a script the repository already has: `test:coverage`, or the script
-`node.coverageScript` names, in each chosen package that has it. The server never adds a coverage command or reporter
-flags of its own, so what is measured is exactly what the repository configured; a package with neither script gets
-no coverage tool.
+`node.coverageScript` names. The server never adds a coverage command or reporter flags of its own, so what is
+measured is exactly what the repository configured; when no package can be measured there is no coverage tool.
+
+- **One run per package:** each package is measured by its own run, so each gets its own figure and no single test
+  runner has to hold the whole repository in memory at once. A package with the script runs it, a workspace package
+  from its install root with `--workspace=<directory>`.
+- **Workspaces without a script:** a workspace package without the script runs its install root's script from the
+  install root, with the workspace's directory after `--` as the runner's path filter, as the `test` tool does. This
+  needs the install root's runner to be Vitest or Jest, the runners known to take a path filter. The report it writes
+  in the install root is moved into the workspace's directory once the run ends, whatever its exit code, and only the
+  lines of files inside that directory are counted, since the runner may report every file its coverage settings
+  include.
+- **Install roots with workspaces:** an install root that has workspace packages is measured through them, so it has
+  no row of its own and is not a `package` choice. An install root without workspaces runs its own script, as before.
+- **Not measured:** a workspace package that neither has the script nor can be measured through its install root is
+  named in `job_result`'s `note`.
+- **`node.coverageExclude`:** packages, by name or by directory, to leave out on purpose. They are not run, not named
+  in the note and not a `package` choice. Use it for a workspace with no tests, whose runner fails when it finds no
+  test files: a failed run leaves `COVERAGE.md` unchanged.
+- **Out of memory:** a run killed with exit code 137 is named in `job_result`'s `message` (see Test workers and memory
+  above), and its package's missing report in `coverageErrors`; the other packages' figures are still returned, but
+  `COVERAGE.md` is left unchanged.
 
 - **Report:** the script must write a Cobertura report, as Vitest's `cobertura` reporter does. The server reads
   `coverage/cobertura-coverage.xml` in the package's directory, or `node.coverageFile` (a relative path inside the
   package; an absolute path or one with a `..`, `.` or empty segment is refused with an overrides error and the
   default used). A report from an earlier run is deleted first.
 - **Figures:** each package is one row, named after the package, with all of its report's directories merged; the
-  shared Cobertura parser and aggregator give per-package and Overall line coverage. The report's `DOCTYPE` is
-  skipped, never fetched or expanded.
+  shared Cobertura parser and aggregator give per-package and Overall line coverage. Only lines are counted, not
+  branches or functions. The report's `DOCTYPE` is skipped, never fetched or expanded.
 - **`COVERAGE.md`:** a successful run of every package (`package` `all`) always replaces the `## Node` section and the commit line of
   `COVERAGE.md` at the repository root, with one decimal place and the same table as the `.NET` section, and leaves
   every other section as it is. It is not written when a run fails, a report is missing or unreadable, or the head
@@ -460,7 +483,8 @@ no coverage tool.
   coverable line counts, as in the `.NET` section.
 - **One package:** a single-package run replaces only that package's row of the `## Node` table and sums
   Overall (Node) again from every row's counts, exactly as a single-project .NET run does (including leaving Overall
-  unchanged, and saying why in `coverageReportNote`, when a row has no counts).
+  unchanged, and saying why in `coverageReportNote`, when a row has no counts). A workspace package's run also
+  removes its install root's row, left from before workspaces were measured one at a time.
 
 ### Installing and running the Node server
 

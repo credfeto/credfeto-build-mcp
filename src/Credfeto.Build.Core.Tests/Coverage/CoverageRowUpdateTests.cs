@@ -161,6 +161,31 @@ public sealed class CoverageRowUpdateTests : TestBase
     }
 
     [Fact]
+    public static void ARowUpdateDropsTheRemovedRowsBeforeSummingOverall()
+    {
+        string before = FullRun(
+            Measured("Example.Api", 7, 10, 70d),
+            Measured("Example.Core", 3, 5, 60d),
+            Measured("Example.Root", 1, 10, 10d)
+        );
+
+        CoverageRowUpdate update = CoverageFile.UpdateRow(
+            existing: before,
+            language: CoverageLanguage.Dotnet,
+            row: CoverageRow.Measured("Example.Core", 5, 5),
+            removed: ["Example.Root"],
+            headSha: SHA,
+            capturedOn: CapturedOn
+        );
+
+        Assert.Equal(expected: CoverageRowOutcome.OverallRecomputed, actual: update.Outcome);
+        Assert.Equal(
+            expected: FullRun(Measured("Example.Api", 7, 10, 70d), Measured("Example.Core", 5, 5, 100d)),
+            actual: update.Text
+        );
+    }
+
+    [Fact]
     public async Task UpdatingARowRewritesTheFileAsync()
     {
         using TemporaryDirectory directory = new();

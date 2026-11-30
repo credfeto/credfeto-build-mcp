@@ -99,4 +99,47 @@ internal static class CoberturaSamples
           </packages>
         </coverage>
         """;
+
+    // An install root's report of a run limited to packages/web, with files relative to the install root: Vitest and
+    // Jest still report every file their coverage include names, so other workspaces' files appear too
+    public const string WORKSPACES = """
+        <?xml version="1.0" ?>
+        <coverage lines-valid="5" lines-covered="3" line-rate="0.6" version="0.1">
+          <packages>
+            <package name="packages.web" line-rate="0.6666">
+              <classes>
+                <class name="a.ts" filename="packages/web/a.ts">
+                  <lines>
+                    <line number="1" hits="1"/>
+                    <line number="2" hits="0"/>
+                  </lines>
+                </class>
+                <class name="b.ts" filename="packages\web\b.ts">
+                  <lines>
+                    <line number="1" hits="4"/>
+                  </lines>
+                </class>
+              </classes>
+            </package>
+            <package name="packages.web-admin" line-rate="1">
+              <classes>
+                <class name="c.ts" filename="packages/web-admin/c.ts">
+                  <lines>
+                    <line number="1" hits="1"/>
+                  </lines>
+                </class>
+              </classes>
+            </package>
+            <package name="packages.core" line-rate="0">
+              <classes>
+                <class name="d.ts" filename="packages/core/d.ts">
+                  <lines>
+                    <line number="1" hits="0"/>
+                  </lines>
+                </class>
+              </classes>
+            </package>
+          </packages>
+        </coverage>
+        """;
 }

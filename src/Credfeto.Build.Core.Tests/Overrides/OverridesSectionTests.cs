@@ -23,7 +23,8 @@ public sealed class OverridesSectionTests : TestBase
                 "coverageScript": "test:coverage",
                 "coverageFile": "coverage/cobertura-coverage.xml",
                 "timeoutMinutes": 20,
-                "memoryPerWorkerMb": 2048
+                "memoryPerWorkerMb": 2048,
+                "coverageExclude": ["@example/docs", "packages/fixtures"]
               }
             }
             """
@@ -41,6 +42,11 @@ public sealed class OverridesSectionTests : TestBase
         Assert.Equal(expected: "coverage/cobertura-coverage.xml", actual: node.CoverageFile);
         Assert.Equal(expected: 20, actual: node.TimeoutMinutes);
         Assert.Equal(expected: 2048, actual: node.MemoryPerWorkerMb);
+        Assert.Equal(
+            expected: ["@example/docs", "packages/fixtures"],
+            actual: node.CoverageExclude,
+            comparer: StringComparer.Ordinal
+        );
     }
 
     [Fact]
