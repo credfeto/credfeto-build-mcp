@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 
 namespace Credfeto.Build.Node.Server.Detection;
 
@@ -25,4 +26,13 @@ public sealed record NodeRepository(
     // node.memoryPerWorkerMb: the memory each test worker is budgeted, in place of the automatic budget; null when
     // unset or not a positive number
     public int? MemoryPerWorkerMb { get; init; }
+
+    // node.coverageExclude: the workspace packages, by name or directory, that coverage never measures, such as one
+    // with no tests whose runner fails when it finds none
+    public IReadOnlyList<string> CoverageExclude { get; init; } = [];
+
+    public bool IsCoverageExcluded(NodePackage package)
+    {
+        return this.CoverageExclude.Any(package.IsNamedBy);
+    }
 }

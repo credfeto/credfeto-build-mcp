@@ -23,6 +23,28 @@ internal static class JobSteps
         ];
     }
 
+    public static IReadOnlyList<ProcessStep> ForCoverage(
+        NodeRepository repository,
+        IReadOnlyList<CoverageTarget> targets,
+        string npm
+    )
+    {
+        return
+        [
+            .. Installs(
+                repository: repository,
+                packages: targets.Select(static target => target.Run.Package),
+                npm: npm
+            ),
+            .. targets.Select(target =>
+                NpmCommands.RunScript(repository: repository, run: target.Run, npm: npm) with
+                {
+                    MoveFileAfter = target.Move,
+                }
+            ),
+        ];
+    }
+
     // A target whose script is tsc has no typecheck script of its own, so the local tsc checks its tsconfig.json
     public static IReadOnlyList<ProcessStep> ForTypeChecks(
         NodeRepository repository,

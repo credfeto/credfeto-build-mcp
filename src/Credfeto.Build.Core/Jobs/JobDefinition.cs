@@ -34,6 +34,14 @@ public sealed record JobDefinition(
     // not name keeps its own Cobertura package names
     public IReadOnlyDictionary<string, string>? CoverageComponents { get; init; }
 
+    // When set, the directory (relative to the report's own root) a coverage file's lines are limited to, keyed by the
+    // file's path: a root script run for one workspace also reports the other workspaces' files it loaded
+    public IReadOnlyDictionary<string, string>? CoverageComponentDirectories { get; init; }
+
+    // Rows a single-component report removes from the section as it replaces its own, such as a whole-install-root
+    // row that the per-workspace rows replace
+    public IReadOnlyList<string> CoverageReportRemovedComponents { get; init; } = [];
+
     // The memory limit and worker count the tool chose the job's arguments by, reported with its result
     public ResourceNote? Resources { get; init; }
 }

@@ -10,11 +10,13 @@ using Credfeto.Build.Node.Server.Commands;
 using Credfeto.Build.Node.Server.Detection;
 using Credfeto.Build.Node.Server.Testing;
 using Credfeto.Build.Server.Tools;
+using Credfeto.Build.Server.Tools.Exceptions;
 
 namespace Credfeto.Build.Node.Server.Tools;
 
-// coverage: runs each chosen package's own coverage script (see CoverageScripts for why only that) and reads the
-// Cobertura report it writes. Offered only when some package has such a script
+// coverage: measures each package as its own row (see CoverageTargets for which run measures which package, and
+// CoverageScripts for why only the repository's own coverage scripts are run) and reads the Cobertura report each run
+// writes. Offered only when some package can be measured
 public sealed class CoverageTool : BuildTool
 {
     private readonly ToolContext _context;
@@ -24,9 +26,7 @@ public sealed class CoverageTool : BuildTool
         : this(
             context: context,
             package: PackageChoice.Property(
-                choices: ScriptTargets.Choices(repository: repository, script: package =>
-                    CoverageScripts.For(package: package, overrideScript: repository.CoverageScript)
-                ),
+                choices: CoverageTargets.Choices(repository),
                 description: "all, or the package whose coverage is measured"
             )
         ) { }
@@ -35,9 +35,9 @@ public sealed class CoverageTool : BuildTool
         : base(
             name: ToolNames.COVERAGE,
             title: "Measure npm line coverage",
-            description: "Starts a job that runs the coverage script of the package chosen in package (test:coverage, or node.coverageScript in .ai/commands.json) with CI=true, installing first when node_modules is missing or older than the lock file, then reads the Cobertura report the script writes ("
+            description: "Starts a job that measures the line coverage of the package chosen in package, each package as its own row, with CI=true, installing first when node_modules is missing or older than the lock file. A package runs its own coverage script (test:coverage, or node.coverageScript in .ai/commands.json); a workspace package without one runs its install root's coverage script from the install root with the workspace's directory after --, when the install root's runner is Vitest or Jest, and only the lines of files in that directory are counted. An install root with workspaces is measured one workspace at a time and has no row of its own; workspaces in node.coverageExclude are left out, and job_result names any other workspace that could not be measured. Each run's Cobertura report ("
                 + CoverageScripts.DEFAULT_FILE
-                + " in the package's directory, or node.coverageFile) and reports line coverage per package and Overall. The script must enable Vitest's cobertura reporter; nothing is added to it. With package all, a successful run always writes its figures into the Node section and commit line of COVERAGE.md at the repository root, leaving every other section as it is; a single-package run replaces only that package's row and sums Overall (Node) again from every row's line counts, leaving Overall unchanged when a row has no counts. Vitest and Jest get --maxWorkers set to as many workers as the memory limit (cgroup, else MemAvailable) holds at 1536 MB each, or node.memoryPerWorkerMb, never more than the processor count; Jest also gets --workerIdleMemoryLimit at that budget. job_result reports the limit and worker count, and says when a step exiting 137 was most likely out of memory. Returns the job id at once; call job_result to wait for its outcome",
+                + " in the package's directory, or node.coverageFile) is read; the script must enable its runner's cobertura reporter, and nothing is added to it. With package all, a successful run always replaces the Node section and commit line of COVERAGE.md at the repository root, leaving every other section as it is; a single-package run replaces only that package's row (removing its install root's row) and sums Overall (Node) again from every row's line counts, leaving Overall unchanged when a row has no counts. A failing or killed run leaves COVERAGE.md unchanged, and job_result names the packages with no report. Vitest and Jest get --maxWorkers set to as many workers as the memory limit (cgroup, else MemAvailable) holds at 1536 MB each, or node.memoryPerWorkerMb, never more than the processor count; Jest also gets --workerIdleMemoryLimit at that budget. job_result reports the limit and worker count, and says when a step exiting 137 was most likely out of memory. Returns the job id at once; call job_result to wait for its outcome",
             schema: [package],
             readOnly: false
         )
@@ -49,7 +49,7 @@ public sealed class CoverageTool : BuildTool
     public static bool Offered(NodeRepository repository)
     {
         return repository.Packages.Any(package =>
-            CoverageScripts.For(package: package, overrideScript: repository.CoverageScript) is not null
+            CoverageTargets.Measure(repository: repository, package: package) is not null
         );
     }
 
@@ -61,21 +61,16 @@ public sealed class CoverageTool : BuildTool
     {
         NodeRepository repository = await this._context.CurrentRepositoryAsync(cancellationToken);
         string npm = this._context.Npm.Require();
-        string? Script(NodePackage package) =>
-            CoverageScripts.For(package: package, overrideScript: repository.CoverageScript);
-        string choice = arguments.GetChoice(
-            property: this._package,
-            allowed: ScriptTargets.Choices(repository: repository, script: Script)
-        ) ?? ScriptTargets.ALL;
+        string choice = arguments.GetChoice(property: this._package, allowed: CoverageTargets.Choices(repository))
+            ?? ScriptTargets.ALL;
+        CoveragePlan plan = CoverageTargets.Plan(repository: repository, choice: choice);
 
-        IReadOnlyList<(NodePackage Package, string Script)> targets = PackageChoice.Targets(
-            arguments: arguments,
-            property: this._package,
-            repository: repository,
-            script: Script
-        );
-        Dictionary<string, string> components = Components(repository: repository, targets: targets);
-        DeleteStaleReports(components.Keys);
+        if (plan.Targets.Count == 0)
+        {
+            throw new ToolUnavailableException(PackageChoice.NO_SCRIPT);
+        }
+
+        DeleteStaleReports(plan.Targets);
 
         // A run of every package always records its figures in COVERAGE.md (the repository owner's rule: there is no
         // option not to). A single-package run replaces only its package's row and sums Overall again from the rows'
@@ -84,10 +79,13 @@ public sealed class CoverageTool : BuildTool
         ResourceNote resources = this._context.Resources.Plan(
             WorkerLimits.MemoryPerWorkerMb(repository: repository, coverage: true)
         );
-        IReadOnlyList<ScriptRun> runs =
+        IReadOnlyList<CoverageTarget> targets =
         [
-            .. targets.Select(target =>
-                WorkerLimits.Apply(run: new(Package: target.Package, Script: target.Script), resources: resources)
+            .. plan.Targets.Select(target =>
+                target with
+                {
+                    Run = WorkerLimits.Apply(run: target.Run, resources: resources),
+                }
             ),
         ];
 
@@ -96,43 +94,65 @@ public sealed class CoverageTool : BuildTool
             repositoryRoot: repository.RepositoryRoot,
             timeout: repository.Timeout,
             kind: ToolNames.COVERAGE,
-            steps: JobSteps.ForRuns(repository: repository, runs: runs, npm: npm),
-            testParser: CompositeTestOutputParser.For(targets.Select(static target => target.Package.TestRunner)),
+            steps: JobSteps.ForCoverage(repository: repository, targets: targets, npm: npm),
+            testParser: CompositeTestOutputParser.For(targets.Select(static target => target.Run.Package.TestRunner)),
             coverage: new(
-                Files: [.. components.Keys],
+                Files: [.. targets.Select(static target => target.ReportPath)],
                 ReportPath: Path.Combine(path1: repository.RepositoryRoot, path2: CoverageFile.FILE_NAME),
                 Language: CoverageLanguage.Node,
-                Components: components
+                Components: targets.ToDictionary(
+                    keySelector: static target => target.ReportPath,
+                    elementSelector: static target => target.Component,
+                    comparer: StringComparer.Ordinal
+                )
             )
             {
-                ReportComponent = all || targets.Count == 0 ? null : targets[0].Package.Name,
+                ReportComponent = all ? null : targets[0].Component,
+                ComponentDirectories = Directories(targets),
+                RemovedComponents = plan.RemovedComponents,
             },
             changedFiles: null,
-            note: null,
+            note: NotMeasuredNote(plan.NotMeasured),
             resources: resources,
             cancellationToken: cancellationToken
         );
     }
 
-    // Each package's report is one row of COVERAGE.md, named after the package
-    private static Dictionary<string, string> Components(
-        NodeRepository repository,
-        IReadOnlyList<(NodePackage Package, string Script)> targets
-    )
+    // Only a report an install root's script wrote for one workspace is limited to that workspace's directory: a
+    // package's own script reports what the package's own configuration chose
+    private static Dictionary<string, string> Directories(IReadOnlyList<CoverageTarget> targets)
     {
-        Dictionary<string, string> components = [with(StringComparer.Ordinal)];
+        Dictionary<string, string> directories = [with(StringComparer.Ordinal)];
 
-        foreach ((NodePackage package, _) in targets)
+        foreach (CoverageTarget target in targets)
         {
-            components[CoverageScripts.ReportPath(repository: repository, package: package)] = package.Name;
+            if (target.Directory is { } directory)
+            {
+                directories[target.ReportPath] = directory;
+            }
         }
 
-        return components;
+        return directories;
     }
 
-    // A stale report from an earlier run must never be read as this run's coverage
-    private static void DeleteStaleReports(IEnumerable<string> files)
+    private static string? NotMeasuredNote(IReadOnlyList<string> notMeasured)
     {
+        return notMeasured.Count == 0
+            ? null
+            : "Not measured, because neither the workspace nor its install root has a coverage script that can be limited to it (an install root's script is limited to a workspace only when its runner is Vitest or Jest): "
+                + string.Join(separator: ", ", values: notMeasured)
+                + ". List them in node.coverageExclude to leave them out on purpose";
+    }
+
+    // A stale report from an earlier run must never be read as this run's coverage, nor an install root's report
+    // moved in as a workspace's when that workspace's run wrote none
+    private static void DeleteStaleReports(IReadOnlyList<CoverageTarget> targets)
+    {
+        IEnumerable<string> files = targets
+            .Select(static target => target.ReportPath)
+            .Concat(targets.Select(static target => target.Move?.Source).OfType<string>())
+            .Distinct(StringComparer.Ordinal);
+
         // File.Delete throws when the directory is missing, which it is before a package's first run
         foreach (string file in files.Where(File.Exists))
         {

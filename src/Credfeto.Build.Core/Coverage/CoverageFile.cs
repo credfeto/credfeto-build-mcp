@@ -58,10 +58,34 @@ public static class CoverageFile
     // Replaces (or adds) one component's row of a language's table and sums Overall again from every row's line
     // counts, under the same lock as WriteSectionAsync. Only a file that already has the language's table is changed:
     // the other components' figures can only come from it
+    public static ValueTask<CoverageRowUpdate> UpdateRowAsync(
+        string path,
+        CoverageLanguage language,
+        CoverageRow row,
+        string headSha,
+        DateOnly capturedOn,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken
+    )
+    {
+        return UpdateRowAsync(
+            path: path,
+            language: language,
+            row: row,
+            removed: [],
+            headSha: headSha,
+            capturedOn: capturedOn,
+            timeProvider: timeProvider,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    // As UpdateRowAsync, also dropping the rows named in removed before Overall is summed again
     public static async ValueTask<CoverageRowUpdate> UpdateRowAsync(
         string path,
         CoverageLanguage language,
         CoverageRow row,
+        IReadOnlyList<string> removed,
         string headSha,
         DateOnly capturedOn,
         TimeProvider timeProvider,
@@ -91,6 +115,7 @@ public static class CoverageFile
                 existing: existing,
                 language: language,
                 row: row,
+                removed: removed,
                 headSha: headSha,
                 capturedOn: capturedOn
             );
@@ -112,6 +137,25 @@ public static class CoverageFile
         DateOnly capturedOn
     )
     {
+        return UpdateRow(
+            existing: existing,
+            language: language,
+            row: row,
+            removed: [],
+            headSha: headSha,
+            capturedOn: capturedOn
+        );
+    }
+
+    public static CoverageRowUpdate UpdateRow(
+        string existing,
+        CoverageLanguage language,
+        CoverageRow row,
+        IReadOnlyList<string> removed,
+        string headSha,
+        DateOnly capturedOn
+    )
+    {
         if (
             FindSection(text: existing, language: language) is not { } section
             || !CoverageTable.TryParse(
@@ -127,7 +171,10 @@ public static class CoverageFile
         // Ordered as a full run orders its rows, so either run writes the same table for the same figures
         CoverageRow[] updated =
         [
-            .. rows.Where(existingRow => !StringComparer.Ordinal.Equals(x: existingRow.Name, y: row.Name))
+            .. rows.Where(existingRow =>
+                    !StringComparer.Ordinal.Equals(x: existingRow.Name, y: row.Name)
+                    && !removed.Contains(value: existingRow.Name, comparer: StringComparer.Ordinal)
+                )
                 .Append(row)
                 .OrderBy(keySelector: static component => component.Name, comparer: StringComparer.Ordinal),
         ];
