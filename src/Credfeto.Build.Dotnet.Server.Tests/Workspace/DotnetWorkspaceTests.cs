@@ -176,7 +176,8 @@ public sealed class DotnetWorkspaceTests : TestBase, IDisposable
             initial: detection,
             runner: this._runner,
             commands: new FakeCommandRunner(),
-            buildtest: TestContexts.NoBuildtest
+            buildtest: TestContexts.NoBuildtest,
+            dotnetTools: TestContexts.NoGlobalTools
         );
     }
 

@@ -27,10 +27,17 @@ public sealed class DotnetWorkspace : IDotnetDetectionSource, IRepositoryChangeH
         DotnetDetection initial,
         IJobRunner runner,
         ICommandRunner commands,
-        BuildtestLocator buildtest
+        BuildtestLocator buildtest,
+        DotnetToolLocator dotnetTools
     )
     {
-        ToolContext context = new(runner: runner, commands: commands, detection: this, buildtest: buildtest);
+        ToolContext context = new(
+            runner: runner,
+            commands: commands,
+            detection: this,
+            buildtest: buildtest,
+            dotnetTools: dotnetTools
+        );
         this._workspace = new(
             initial: initial,
             language: new DotnetWorkspaceLanguage(repositoryRoot: initial.RepositoryRoot, context: context)

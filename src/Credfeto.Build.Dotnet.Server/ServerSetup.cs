@@ -24,6 +24,7 @@ public static class ServerSetup
             environment: environment,
             detection: detection,
             buildtest: BuildtestLocator.FromProcess(),
+            dotnetTools: DotnetToolLocator.FromProcess(),
             debounce: RepositoryWatcher.DefaultDebounce
         );
     }
@@ -33,18 +34,21 @@ public static class ServerSetup
         BuildServerEnvironment environment,
         DotnetDetection detection,
         BuildtestLocator buildtest,
+        DotnetToolLocator dotnetTools,
         TimeSpan debounce
     )
     {
         return services
             .AddBuildCore(environment)
             .AddSingleton(buildtest)
+            .AddSingleton(dotnetTools)
             .AddSingleton<ICommandRunner, ProcessCommandRunner>()
             .AddSingleton(provider => new DotnetWorkspace(
                 initial: detection,
                 runner: provider.GetRequiredService<IJobRunner>(),
                 commands: provider.GetRequiredService<ICommandRunner>(),
-                buildtest: provider.GetRequiredService<BuildtestLocator>()
+                buildtest: provider.GetRequiredService<BuildtestLocator>(),
+                dotnetTools: provider.GetRequiredService<DotnetToolLocator>()
             ))
             .AddSingleton(provider => new RepositoryWatcher(
                 repositoryRoot: environment.RepositoryRoot,

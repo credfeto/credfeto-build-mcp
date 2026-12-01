@@ -64,9 +64,9 @@ public sealed class QualityToolTests : TestBase, IDisposable
     }
 
     [Theory]
-    [InlineData("buildcheck")]
-    [InlineData("cleanup")]
-    public async Task QualityToolsWithoutAToolManifestFailClearlyAsync(string tool)
+    [InlineData("buildcheck", "FunFair.BuildCheck")]
+    [InlineData("cleanup", "Credfeto.DotNet.Repo.Formatter")]
+    public async Task QualityToolsWithNeitherAToolManifestNorAGlobalToolFailClearlyAsync(string tool, string package)
     {
         _ = await this._repository.WriteAsync(
             relative: "CHANGELOG.md",
@@ -76,15 +76,97 @@ public sealed class QualityToolTests : TestBase, IDisposable
 
         CallToolResult result = await this.CallAsync(name: tool, arguments: [with(StringComparer.Ordinal)]);
 
-        Assert.True(condition: result.IsError, userMessage: tool + " ran without a manifest");
+        Assert.True(condition: result.IsError, userMessage: tool + " ran without a manifest or a global tool");
+        string message = Text(result);
         Assert.Contains(
             expectedSubstring: "No .NET tool manifest (.config/dotnet-tools.json or dotnet-tools.json) was found in the repository root "
                 + this._repository.Path
                 + " or any parent directory",
-            actualString: Text(result),
+            actualString: message,
+            comparisonType: StringComparison.Ordinal
+        );
+        Assert.Contains(
+            expectedSubstring: "dotnet tool install --global " + package,
+            actualString: message,
+            comparisonType: StringComparison.Ordinal
+        );
+        Assert.Contains(
+            expectedSubstring: "dotnet new tool-manifest",
+            actualString: message,
             comparisonType: StringComparison.Ordinal
         );
         Assert.Empty(this._runner.Started);
+    }
+
+    [Theory]
+    [InlineData("pre_release", "true")]
+    [InlineData("release", "false")]
+    public async Task BuildcheckWithoutAManifestRunsTheGlobalToolWithNoToolRestoreAsync(string mode, string preRelease)
+    {
+        string installed = await this.InstallGlobalToolAsync("buildcheck");
+
+        CallToolResult result = await this.CallAsync(
+            name: "buildcheck",
+            arguments: Arguments(name: "mode", value: mode),
+            dotnetTools: this.HomeTools()
+        );
+
+        Assert.False(condition: result.IsError, userMessage: Text(result));
+        ProcessStep step = Assert.Single(Assert.Single(this._runner.Started).Steps);
+        Assert.Equal(expected: installed, actual: step.FileName);
+        Assert.Equal(
+            expected:
+            [
+                "-Solution",
+                this._repository.Combine("src/Example.slnx"),
+                "-WarningAsErrors",
+                "true",
+                "-PreReleaseBuild",
+                preRelease,
+            ],
+            actual: step.Arguments,
+            comparer: StringComparer.Ordinal
+        );
+        Assert.Equal(expected: this._repository.Path, actual: step.WorkingDirectory);
+    }
+
+    [Fact]
+    public async Task CleanupWithoutAManifestRunsTheGlobalToolWithNoToolRestoreAsync()
+    {
+        CancellationToken cancellationToken = this.CancellationToken();
+        string installed = await this.InstallGlobalToolAsync("cscleanup");
+        await TestGit.RunAsync(
+            repository: this._repository.Path,
+            arguments: ["init", "--quiet"],
+            cancellationToken: cancellationToken
+        );
+        _ = await this._repository.WriteAsync(
+            relative: "src/Old.cs",
+            content: "class Old {}\n",
+            cancellationToken: cancellationToken
+        );
+        await TestGit.CommitAllAsync(
+            repository: this._repository.Path,
+            message: "base",
+            cancellationToken: cancellationToken
+        );
+        string changed = await this._repository.WriteAsync(
+            relative: "src/New.cs",
+            content: "class New{}\n",
+            cancellationToken: cancellationToken
+        );
+
+        CallToolResult result = await this.CallAsync(
+            name: "cleanup",
+            arguments: [with(StringComparer.Ordinal)],
+            dotnetTools: this.HomeTools()
+        );
+
+        Assert.False(condition: result.IsError, userMessage: Text(result));
+        ProcessStep step = Assert.Single(Assert.Single(this._runner.Started).Steps);
+        Assert.Equal(expected: "cscleanup", actual: step.Name);
+        Assert.Equal(expected: installed, actual: step.FileName);
+        Assert.Equal(expected: [changed], actual: step.Arguments, comparer: StringComparer.Ordinal);
     }
 
     [Theory]
@@ -101,6 +183,7 @@ public sealed class QualityToolTests : TestBase, IDisposable
             name: tool,
             arguments: [with(StringComparer.Ordinal)],
             buildtest: TestContexts.NoBuildtest,
+            dotnetTools: TestContexts.NoGlobalTools,
             root: root
         );
 
@@ -240,24 +323,72 @@ public sealed class QualityToolTests : TestBase, IDisposable
     public void CleanupOfManyFilesIsSplitIntoBatches()
     {
         DotnetRepository repository = TestRepositories.Create(root: this._repository.Path);
-        string[] files =
-        [
-            .. Enumerable
-                .Range(start: 0, count: CleanupTool.FILES_PER_STEP * 2 + 1)
-                .Select(index => "/repo/F" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".cs"),
-        ];
+        string[] files = ManyFiles();
+        DotnetToolLaunch launch = new(FileName: "dotnet", LeadingArguments: ["cscleanup"], FromManifest: true);
 
-        IReadOnlyList<ProcessStep> steps = CleanupTool.Steps(repository: repository, files: files);
+        IReadOnlyList<ProcessStep> steps = CleanupTool.Steps(repository: repository, launch: launch, files: files);
 
         Assert.Equal(
             expected: ["cscleanup 1/3", "cscleanup 2/3", "cscleanup 3/3"],
             actual: steps.Select(static step => step.Name),
             comparer: StringComparer.Ordinal
         );
+        Assert.All(steps, static step => Assert.Equal(expected: "cscleanup", actual: step.Arguments[0]));
         Assert.Equal(
             expected: files,
             actual: steps.SelectMany(static step => step.Arguments.Skip(1)),
             comparer: StringComparer.Ordinal
+        );
+    }
+
+    [Fact]
+    public void CleanupBatchesOfAGlobalToolHaveOnlyTheFiles()
+    {
+        DotnetRepository repository = TestRepositories.Create(root: this._repository.Path);
+        string[] files = ManyFiles();
+        DotnetToolLaunch launch = new(FileName: "/opt/tools/cscleanup", LeadingArguments: [], FromManifest: false);
+
+        IReadOnlyList<ProcessStep> steps = CleanupTool.Steps(repository: repository, launch: launch, files: files);
+
+        Assert.Equal(expected: 3, actual: steps.Count);
+        Assert.All(steps, static step => Assert.Equal(expected: "/opt/tools/cscleanup", actual: step.FileName));
+        Assert.Equal(
+            expected: files,
+            actual: steps.SelectMany(static step => step.Arguments),
+            comparer: StringComparer.Ordinal
+        );
+    }
+
+    private static string[] ManyFiles()
+    {
+        return
+        [
+            .. Enumerable
+                .Range(start: 0, count: CleanupTool.FILES_PER_STEP * 2 + 1)
+                .Select(index => "/repo/F" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".cs"),
+        ];
+    }
+
+    private async ValueTask<string> InstallGlobalToolAsync(string command)
+    {
+        string path = await this._repository.WriteAsync(
+            relative: "home/.dotnet/tools/" + command,
+            content: "#!/bin/sh\nexit 0\n",
+            cancellationToken: this.CancellationToken()
+        );
+        Executable.Mark(path);
+
+        return path;
+    }
+
+    private DotnetToolLocator HomeTools()
+    {
+        string home = this._repository.Combine("home");
+
+        return new(
+            fileExists: File.Exists,
+            getVariable: name => StringComparer.Ordinal.Equals(x: name, y: "HOME") ? home : null,
+            sharedToolsDirectory: null
         );
     }
 
@@ -306,23 +437,51 @@ public sealed class QualityToolTests : TestBase, IDisposable
     private ValueTask<CallToolResult> CallAsync(
         string name,
         Dictionary<string, JsonElement> arguments,
+        DotnetToolLocator dotnetTools
+    )
+    {
+        return this.CallAsync(
+            name: name,
+            arguments: arguments,
+            buildtest: TestContexts.NoBuildtest,
+            dotnetTools: dotnetTools,
+            root: this._repository.Path
+        );
+    }
+
+    private ValueTask<CallToolResult> CallAsync(
+        string name,
+        Dictionary<string, JsonElement> arguments,
         BuildtestLocator buildtest
     )
     {
-        return this.CallAsync(name: name, arguments: arguments, buildtest: buildtest, root: this._repository.Path);
+        return this.CallAsync(
+            name: name,
+            arguments: arguments,
+            buildtest: buildtest,
+            dotnetTools: TestContexts.NoGlobalTools,
+            root: this._repository.Path
+        );
     }
 
     private ValueTask<CallToolResult> CallAsync(
         string name,
         Dictionary<string, JsonElement> arguments,
         BuildtestLocator buildtest,
+        DotnetToolLocator dotnetTools,
         string root
     )
     {
         DotnetDetection detection = TestRepositories.Detected(
             TestRepositories.Create(root: root, TestRepositories.CoreTests)
         );
-        ToolContext context = TestContexts.Create(runner: this._runner, detection: detection, buildtest: buildtest);
+        ToolContext context = TestContexts.Create(
+            runner: this._runner,
+            commands: new FakeCommandRunner(),
+            detection: detection,
+            buildtest: buildtest,
+            dotnetTools: dotnetTools
+        );
 
         return TestContexts
             .Find(tools: DotnetToolCatalog.Create(detection: detection, context: context), name: name)

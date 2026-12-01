@@ -90,6 +90,7 @@ public sealed class McpServerTests : TestBase
                 environment: environment,
                 detection: detection,
                 buildtest: TestContexts.NoBuildtest,
+                dotnetTools: TestContexts.NoGlobalTools,
                 debounce: TimeSpan.FromMilliseconds(100)
             )
             .BuildServiceProvider();
