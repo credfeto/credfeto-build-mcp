@@ -92,9 +92,9 @@ The `buildtest` properties that `build` and `test` pass are `-p:ApiCompatGenerat
 | Tool | Parameters | What it does |
 | --- | --- | --- |
 | `build` | none | Starts `dotnet restore <solution>`, then `dotnet build <solution> -c Release --no-restore <buildtest properties> -nodeReuse:False` from the solution directory: the whole solution. |
-| `buildcheck` | `mode`: `pre_release` (default) or `release` | Starts `dotnet tool restore`, then `dotnet buildcheck -Solution <absolute solution> -WarningAsErrors true -PreReleaseBuild <true\|false>`. |
+| `buildcheck` | `mode`: `pre_release` (default) or `release` | Starts `dotnet tool restore`, then `dotnet buildcheck -Solution <absolute solution> -WarningAsErrors true -PreReleaseBuild <true\|false>`; with no tool manifest it starts the globally installed `buildcheck` with the same arguments instead (see Quality tools below). |
 | `buildtest` | none | Starts the installed pre-commit `buildtest` script, with no arguments, from the repository root. |
-| `cleanup` | `scope`: `changed` (default) or `all` | Starts `dotnet tool restore`, then `dotnet cscleanup <files>` (in batches of 200). `changed` is the `.cs` files changed against the merge-base with the default branch, committed or not, untracked included; `all` is every tracked `.cs` file. `job_result` lists the files it changed in `changedFiles`. |
+| `cleanup` | `scope`: `changed` (default) or `all` | Starts `dotnet tool restore`, then `dotnet cscleanup <files>` (in batches of 200); with no tool manifest it starts the globally installed `cscleanup <files>` instead (see Quality tools below). `changed` is the `.cs` files changed against the merge-base with the default branch, committed or not, untracked included; `all` is every tracked `.cs` file. `job_result` lists the files it changed in `changedFiles`. |
 | `coverage` | `project`: `all` (default) or one of the unit test projects | Starts the coverage run below for each chosen unit test project, one at a time, then combines the results. A successful run of `all` always rewrites the `## .NET` section of `COVERAGE.md` at the repository root; a single-project run replaces only its assembly's row and sums Overall again (see Coverage below). `job_result` gives the file's path in `coverageReportPath`. |
 | `detect` | none | The solution, its projects, the unit, integration and benchmark test projects, the timeout and any overrides error, detected afresh. |
 | `job_result` | `id`; `wait_seconds`: 0 to 600, default 240 | Waits up to `wait_seconds` for the job to finish, then returns the outcome: state, each step's exit code, test counts, failing test names, coverage, changed files, the masked last 40 lines of output, and the log path. `0` answers at once. |
@@ -119,11 +119,16 @@ credentials in URLs. Lines are capped at 4,096 characters and each log at 16 MiB
 
 ### Quality tools and buildtest
 
-`buildcheck` and `cleanup` run the repository's own .NET tools from its tool manifest, from the repository root, so
-the versions are the ones the repository pins. Each job runs `dotnet tool restore` first. The manifest is found the
-way `dotnet tool run` finds it: `.config/dotnet-tools.json`, then `dotnet-tools.json`, in the repository root and then
-in each parent directory up to the filesystem root, so a manifest shared by several checkouts works. With no manifest
-anywhere up the tree the tool gives a clear error and starts no job.
+`buildcheck` and `cleanup` run from the repository root. When the repository has a tool manifest they run its own .NET
+tools, so the versions are the ones the repository pins, and each job runs `dotnet tool restore` first. The manifest
+is found the way `dotnet tool run` finds it: `.config/dotnet-tools.json`, then `dotnet-tools.json`, in the repository
+root and then in each parent directory up to the filesystem root, so a manifest shared by several checkouts works.
+
+With no manifest anywhere up the tree they run the globally installed tool directly, with no `dotnet tool restore`:
+`buildcheck` from the `FunFair.BuildCheck` package and `cscleanup` from `Credfeto.DotNet.Repo.Formatter`. The tool is
+looked for in `$HOME/.dotnet/tools`, then `/opt/dotnet-tools`, then each directory on `PATH`: the places pre-commit
+looks. When it is in none of them the tool gives a clear error saying to install it with
+`dotnet tool install --global <package>` or to create a manifest with `dotnet new tool-manifest`, and starts no job.
 
 `buildcheck` stays a shell-out because the `FunFair.BuildCheck.Runner` library cannot yet be compiled into this
 Native AOT server: its `global.json` loader uses reflection-based JSON deserialization (IL2026/IL3050).

@@ -2,6 +2,7 @@ using System;
 using Credfeto.Build.Core.Jobs;
 using Credfeto.Build.Dotnet.Server.Commands;
 using Credfeto.Build.Dotnet.Server.Detection;
+using Credfeto.Build.Dotnet.Server.Quality;
 using Credfeto.Build.Dotnet.Server.Tests.Helpers;
 using FunFair.Test.Common;
 using Xunit;
@@ -34,6 +35,30 @@ public sealed class DotnetCommandsTests : TestBase
     private static readonly DotnetRepository Repository = TestRepositories.Create(
         root: "/workspace/repo",
         TestRepositories.CoreTests
+    );
+
+    private static readonly DotnetToolLaunch BuildCheckManifest = new(
+        FileName: DotnetCommands.DOTNET,
+        LeadingArguments: ["buildcheck"],
+        FromManifest: true
+    );
+
+    private static readonly DotnetToolLaunch CleanupManifest = new(
+        FileName: DotnetCommands.DOTNET,
+        LeadingArguments: ["cscleanup"],
+        FromManifest: true
+    );
+
+    private static readonly DotnetToolLaunch BuildCheckGlobal = new(
+        FileName: "/home/user/.dotnet/tools/buildcheck",
+        LeadingArguments: [],
+        FromManifest: false
+    );
+
+    private static readonly DotnetToolLaunch CleanupGlobal = new(
+        FileName: "/home/user/.dotnet/tools/cscleanup",
+        LeadingArguments: [],
+        FromManifest: false
     );
 
     [Fact]
@@ -214,7 +239,9 @@ public sealed class DotnetCommandsTests : TestBase
                 "-PreReleaseBuild",
                 "true",
             ],
-            actual: DotnetCommands.BuildCheck(repository: Repository, preRelease: true).Arguments,
+            actual: DotnetCommands
+                .BuildCheck(repository: Repository, launch: BuildCheckManifest, preRelease: true)
+                .Arguments,
             comparer: StringComparer.Ordinal
         );
         Assert.Equal(
@@ -222,6 +249,7 @@ public sealed class DotnetCommandsTests : TestBase
             actual: DotnetCommands
                 .Cleanup(
                     repository: Repository,
+                    launch: CleanupManifest,
                     name: "cscleanup",
                     files: ["/workspace/repo/src/A.cs", "/workspace/repo/src/B.cs"]
                 )
@@ -237,13 +265,71 @@ public sealed class DotnetCommandsTests : TestBase
             ProcessStep step in new[]
             {
                 DotnetCommands.ToolRestore(Repository),
-                DotnetCommands.BuildCheck(repository: Repository, preRelease: false),
+                DotnetCommands.BuildCheck(repository: Repository, launch: BuildCheckManifest, preRelease: false),
                 buildtest,
             }
         )
         {
             Assert.Equal(expected: "/workspace/repo", actual: step.WorkingDirectory);
         }
+    }
+
+    [Fact]
+    public static void AToolFromAManifestRunsThroughDotnetAfterAToolRestore()
+    {
+        ProcessStep restore = Assert.Single(
+            DotnetCommands.ToolSetup(repository: Repository, launch: BuildCheckManifest)
+        );
+        Assert.Equal(expected: "tool restore", actual: restore.Name);
+
+        ProcessStep check = DotnetCommands.BuildCheck(
+            repository: Repository,
+            launch: BuildCheckManifest,
+            preRelease: false
+        );
+        Assert.Equal(expected: DotnetCommands.DOTNET, actual: check.FileName);
+        Assert.Equal(expected: "buildcheck", actual: check.Arguments[0]);
+    }
+
+    [Fact]
+    public static void AGlobalToolRunsDirectlyWithNoToolRestore()
+    {
+        Assert.Empty(DotnetCommands.ToolSetup(repository: Repository, launch: BuildCheckGlobal));
+
+        ProcessStep check = DotnetCommands.BuildCheck(
+            repository: Repository,
+            launch: BuildCheckGlobal,
+            preRelease: false
+        );
+        Assert.Equal(expected: "buildcheck", actual: check.Name);
+        Assert.Equal(expected: BuildCheckGlobal.FileName, actual: check.FileName);
+        Assert.Equal(
+            expected:
+            [
+                "-Solution",
+                "/workspace/repo/src/Example.slnx",
+                "-WarningAsErrors",
+                "true",
+                "-PreReleaseBuild",
+                "false",
+            ],
+            actual: check.Arguments,
+            comparer: StringComparer.Ordinal
+        );
+
+        ProcessStep cleanup = DotnetCommands.Cleanup(
+            repository: Repository,
+            launch: CleanupGlobal,
+            name: "cscleanup",
+            files: ["/workspace/repo/src/A.cs"]
+        );
+        Assert.Equal(expected: CleanupGlobal.FileName, actual: cleanup.FileName);
+        Assert.Equal(
+            expected: ["/workspace/repo/src/A.cs"],
+            actual: cleanup.Arguments,
+            comparer: StringComparer.Ordinal
+        );
+        Assert.Equal(expected: "/workspace/repo", actual: cleanup.WorkingDirectory);
     }
 
     [Fact]

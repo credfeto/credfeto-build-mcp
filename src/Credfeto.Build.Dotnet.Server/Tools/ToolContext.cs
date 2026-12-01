@@ -14,13 +14,15 @@ public sealed class ToolContext
         IJobRunner runner,
         ICommandRunner commands,
         IDotnetDetectionSource detection,
-        BuildtestLocator buildtest
+        BuildtestLocator buildtest,
+        DotnetToolLocator dotnetTools
     )
     {
         this.Runner = runner;
         this.Commands = commands;
         this.Detection = detection;
         this.Buildtest = buildtest;
+        this.DotnetTools = dotnetTools;
     }
 
     public IJobRunner Runner { get; }
@@ -30,6 +32,8 @@ public sealed class ToolContext
     public IDotnetDetectionSource Detection { get; }
 
     public BuildtestLocator Buildtest { get; }
+
+    public DotnetToolLocator DotnetTools { get; }
 
     public async ValueTask<DotnetRepository> CurrentRepositoryAsync(CancellationToken cancellationToken)
     {

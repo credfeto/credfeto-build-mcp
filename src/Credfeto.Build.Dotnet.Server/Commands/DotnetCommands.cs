@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using Credfeto.Build.Core.Jobs;
 using Credfeto.Build.Dotnet.Server.Detection;
+using Credfeto.Build.Dotnet.Server.Quality;
 
 namespace Credfeto.Build.Dotnet.Server.Commands;
 
@@ -179,15 +180,21 @@ public static class DotnetCommands
         return RootStep(name: "tool restore", repository: repository, fileName: DOTNET, arguments: ["tool", "restore"]);
     }
 
-    public static ProcessStep BuildCheck(DotnetRepository repository, bool preRelease)
+    // A tool from a manifest needs its packages restored first; a global tool is already installed
+    public static IReadOnlyList<ProcessStep> ToolSetup(DotnetRepository repository, DotnetToolLaunch launch)
+    {
+        return launch.FromManifest ? [ToolRestore(repository)] : [];
+    }
+
+    public static ProcessStep BuildCheck(DotnetRepository repository, DotnetToolLaunch launch, bool preRelease)
     {
         return RootStep(
             name: "buildcheck",
             repository: repository,
-            fileName: DOTNET,
+            fileName: launch.FileName,
             arguments:
             [
-                "buildcheck",
+                .. launch.LeadingArguments,
                 "-Solution",
                 repository.SolutionPath,
                 "-WarningAsErrors",
@@ -198,9 +205,19 @@ public static class DotnetCommands
         );
     }
 
-    public static ProcessStep Cleanup(DotnetRepository repository, string name, IReadOnlyList<string> files)
+    public static ProcessStep Cleanup(
+        DotnetRepository repository,
+        DotnetToolLaunch launch,
+        string name,
+        IReadOnlyList<string> files
+    )
     {
-        return RootStep(name: name, repository: repository, fileName: DOTNET, arguments: ["cscleanup", .. files]);
+        return RootStep(
+            name: name,
+            repository: repository,
+            fileName: launch.FileName,
+            arguments: [.. launch.LeadingArguments, .. files]
+        );
     }
 
     public static ProcessStep Buildtest(DotnetRepository repository, string script)

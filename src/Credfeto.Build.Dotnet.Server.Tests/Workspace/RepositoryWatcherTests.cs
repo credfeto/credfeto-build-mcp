@@ -131,7 +131,8 @@ public sealed class RepositoryWatcherTests : TestBase, IDisposable
             initial: detection,
             runner: new RecordingJobRunner(),
             commands: new FakeCommandRunner(),
-            buildtest: TestContexts.NoBuildtest
+            buildtest: TestContexts.NoBuildtest,
+            dotnetTools: TestContexts.NoGlobalTools
         );
     }
 

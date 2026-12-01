@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Credfeto.Build.Core.Jobs;
 using Credfeto.Build.Dotnet.Server.Detection;
@@ -14,6 +15,13 @@ namespace Credfeto.Build.Dotnet.Server.Tests.Helpers;
 internal static class TestContexts
 {
     public static readonly BuildtestLocator NoBuildtest = new(static _ => null);
+
+    // Sees no HOME, PATH or shared directory, so a tool installed on the machine running the tests never leaks in
+    public static readonly DotnetToolLocator NoGlobalTools = new(
+        fileExists: File.Exists,
+        getVariable: static _ => null,
+        sharedToolsDirectory: null
+    );
 
     public static ToolContext Create(IJobRunner runner, DotnetDetection detection)
     {
@@ -32,11 +40,29 @@ internal static class TestContexts
         BuildtestLocator buildtest
     )
     {
+        return Create(
+            runner: runner,
+            commands: commands,
+            detection: detection,
+            buildtest: buildtest,
+            dotnetTools: NoGlobalTools
+        );
+    }
+
+    public static ToolContext Create(
+        IJobRunner runner,
+        ICommandRunner commands,
+        DotnetDetection detection,
+        BuildtestLocator buildtest,
+        DotnetToolLocator dotnetTools
+    )
+    {
         return new(
             runner: runner,
             commands: commands,
             detection: new FixedDetectionSource(detection),
-            buildtest: buildtest
+            buildtest: buildtest,
+            dotnetTools: dotnetTools
         );
     }
 
