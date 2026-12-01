@@ -14,6 +14,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Fixed
 - buildcheck and cleanup use the global tool when no manifest exists; refusal names what to install
 ### Changed
+- Job refusal names the running job (id, kind, start) and tools state one job runs at a time - #66
 ### Deprecated
 ### Removed
 ### Deployment Changes
