@@ -47,7 +47,8 @@ public sealed class AddPackageTool : BuildTool
         : base(
             name: ToolNames.ADD_PACKAGE,
             title: "Add an npm dependency",
-            description: "Starts a job that adds a dependency to one package's package.json with npm install <package_id>@<version> --ignore-scripts (with --workspace for a workspace package), updates the lock file and installs it, then lists the version installed. Use this rather than npm install. Returns the job id at once; call job_result to wait for its outcome",
+            description: "Starts a job that adds a dependency to one package's package.json with npm install <package_id>@<version> --ignore-scripts (with --workspace for a workspace package), updates the lock file and installs it, then lists the version installed. Use this rather than npm install. Returns the job id at once; call job_result to wait for its outcome. "
+                + JobToolText.ONE_JOB_AT_A_TIME,
             schema: [NpmPackageArguments.PackageId, Version, Dev, package],
             readOnly: false
         )

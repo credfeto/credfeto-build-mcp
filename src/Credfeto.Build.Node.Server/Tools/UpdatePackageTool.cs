@@ -35,7 +35,8 @@ public sealed class UpdatePackageTool : BuildTool
         : base(
             name: ToolNames.UPDATE_PACKAGE,
             title: "Update an npm dependency",
-            description: "Starts a job that updates a dependency in the package.json of each package chosen in package that declares it, keeping it in its dependencies, devDependencies or optionalDependencies section, with npm install <package_id>@<version> --ignore-scripts (with --workspace for a workspace package); the lock file is updated, then the version installed is listed. Use this rather than npm install or npm update. Returns the job id at once; call job_result to wait for its outcome",
+            description: "Starts a job that updates a dependency in the package.json of each package chosen in package that declares it, keeping it in its dependencies, devDependencies or optionalDependencies section, with npm install <package_id>@<version> --ignore-scripts (with --workspace for a workspace package); the lock file is updated, then the version installed is listed. Use this rather than npm install or npm update. Returns the job id at once; call job_result to wait for its outcome. "
+                + JobToolText.ONE_JOB_AT_A_TIME,
             schema: [NpmPackageArguments.PackageId, Version, package],
             readOnly: false
         )

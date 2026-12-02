@@ -266,6 +266,33 @@ public sealed class JobRunnerTests : TestBase, IDisposable
     }
 
     [Fact]
+    public async Task RefusalNamesTheRunningJobAndHowToWaitForItAsync()
+    {
+        this._time.SetUtcNow(
+            new(year: 2026, month: 11, day: 16, hour: 9, minute: 30, second: 0, offset: TimeSpan.Zero)
+        );
+        this._launcher.Hangs("a");
+
+        await using JobRunner runner = this.CreateRunner();
+        JobStatus started = await runner.StartAsync(Definition(continueOnFailure: false, parser: null, "a"));
+        await this._launcher.WaitForHangAsync(this.CancellationToken());
+
+        JobAlreadyRunningException refused = await Assert.ThrowsAsync<JobAlreadyRunningException>(() =>
+            runner.StartAsync(Definition(continueOnFailure: false, parser: null, "b")).AsTask()
+        );
+
+        Assert.Equal(
+            expected: "Job "
+                + started.Id
+                + " (test, started 2026-11-16T09:30:00Z) is still running; call job_result with id "
+                + started.Id
+                + " and wait_seconds to wait for it, then start this one.",
+            actual: refused.Message
+        );
+        Assert.Equal(expected: JobState.Running, actual: runner.FindStatus(started.Id)?.State);
+    }
+
+    [Fact]
     public async Task UnknownJobIsNotFoundAsync()
     {
         await using JobRunner runner = this.CreateRunner();

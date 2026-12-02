@@ -21,7 +21,8 @@ public sealed class ScriptTool : BuildTool
             title: title,
             description: "Starts a job that runs npm run "
                 + script
-                + " for the package chosen in package, installing first when node_modules is missing or older than the lock file. A workspace package runs from its install root with --workspace. all runs the script once at each install root whose own package has it, otherwise in each workspace package that has it. args are handed to every script run after --. Returns the job id at once; call job_result to wait for its outcome",
+                + " for the package chosen in package, installing first when node_modules is missing or older than the lock file. A workspace package runs from its install root with --workspace. all runs the script once at each install root whose own package has it, otherwise in each workspace package that has it. args are handed to every script run after --. Returns the job id at once; call job_result to wait for its outcome. "
+                + JobToolText.ONE_JOB_AT_A_TIME,
             schema: [package, ScriptArguments.Property],
             readOnly: false
         )

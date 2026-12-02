@@ -14,7 +14,8 @@ public sealed class RestoreTool : BuildTool
         : base(
             name: ToolNames.RESTORE,
             title: "Restore packages",
-            description: "Starts a job that runs dotnet restore on the solution. Returns the job id at once; call job_result to wait for its outcome",
+            description: "Starts a job that runs dotnet restore on the solution. Returns the job id at once; call job_result to wait for its outcome. "
+                + JobToolText.ONE_JOB_AT_A_TIME,
             schema: [],
             readOnly: false
         )

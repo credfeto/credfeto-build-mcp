@@ -27,7 +27,8 @@ public sealed class TypeCheckTool : BuildTool
         : base(
             name: ToolNames.TYPECHECK,
             title: "Type check npm packages",
-            description: "Starts a job that checks that the package chosen in package compiles, installing first when node_modules is missing or older than the lock file. It runs npm run typecheck when the package has a typecheck script (a workspace package from its install root with --workspace), otherwise tsc --noEmit -p tsconfig.json from the package directory with the tsc installed in the package's or its install root's node_modules; tsc is never downloaded. all runs once at each install root whose own package qualifies, otherwise in each workspace package that does. Returns the job id at once; call job_result to wait for its outcome",
+            description: "Starts a job that checks that the package chosen in package compiles, installing first when node_modules is missing or older than the lock file. It runs npm run typecheck when the package has a typecheck script (a workspace package from its install root with --workspace), otherwise tsc --noEmit -p tsconfig.json from the package directory with the tsc installed in the package's or its install root's node_modules; tsc is never downloaded. all runs once at each install root whose own package qualifies, otherwise in each workspace package that does. Returns the job id at once; call job_result to wait for its outcome. "
+                + JobToolText.ONE_JOB_AT_A_TIME,
             schema: [package],
             readOnly: false
         )

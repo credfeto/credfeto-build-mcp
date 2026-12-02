@@ -39,6 +39,38 @@ public sealed class DetectToolTests : TestBase
     }
 
     [Fact]
+    public void EveryJobStartingToolSaysOnlyOneJobRunsAtATime()
+    {
+        IReadOnlyList<McpServerTool> tools = TestTools.Catalog(TestTools.Detected(Repository()));
+        McpServerTool[] starting =
+        [
+            .. tools.Where(static tool => tool.ProtocolTool.Annotations?.ReadOnlyHint == false),
+        ];
+
+        Assert.Equal(
+            expected: ["restore", "test", "lint", "coverage"],
+            actual: starting.Select(static tool => tool.ProtocolTool.Name),
+            comparer: StringComparer.Ordinal
+        );
+        Assert.All(collection: starting, action: static tool =>
+            Assert.EndsWith(
+                expectedEndString: ". " + JobToolText.ONE_JOB_AT_A_TIME,
+                actualString: tool.ProtocolTool.Description,
+                comparisonType: StringComparison.Ordinal
+            )
+        );
+        Assert.All(
+            collection: tools.Where(static tool => tool.ProtocolTool.Annotations?.ReadOnlyHint != false),
+            action: static tool =>
+                Assert.DoesNotContain(
+                    expectedSubstring: JobToolText.ONE_JOB_AT_A_TIME,
+                    actualString: tool.ProtocolTool.Description,
+                    comparisonType: StringComparison.Ordinal
+                )
+        );
+    }
+
+    [Fact]
     public async Task DetectReportsTheProjectsAsync()
     {
         BuildTool detect = TestTools.Find(

@@ -27,7 +27,8 @@ public sealed class CleanupTool : BuildTool
         : base(
             name: ToolNames.CLEANUP,
             title: "Format C# files",
-            description: "Starts a job that runs the formatter, cscleanup (Credfeto.DotNet.Repo.Formatter), on the .cs files changed against the merge-base with the default branch (committed, staged, unstaged and untracked; scope changed) or on every tracked .cs file (scope all). It rewrites files in place; job_result lists in changedFiles the ones it changed. With a .NET tool manifest in the repository root or a parent directory it runs dotnet tool restore, then dotnet cscleanup; otherwise it runs the globally installed cscleanup, and refuses if there is none. Returns the job id at once; call job_result to wait for its outcome",
+            description: "Starts a job that runs the formatter, cscleanup (Credfeto.DotNet.Repo.Formatter), on the .cs files changed against the merge-base with the default branch (committed, staged, unstaged and untracked; scope changed) or on every tracked .cs file (scope all). It rewrites files in place; job_result lists in changedFiles the ones it changed. With a .NET tool manifest in the repository root or a parent directory it runs dotnet tool restore, then dotnet cscleanup; otherwise it runs the globally installed cscleanup, and refuses if there is none. Returns the job id at once; call job_result to wait for its outcome. "
+                + JobToolText.ONE_JOB_AT_A_TIME,
             schema: [scope],
             readOnly: false
         )

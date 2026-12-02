@@ -26,7 +26,8 @@ public sealed class CoverageTool : BuildTool
         : base(
             name: ToolNames.COVERAGE,
             title: "Measure line coverage",
-            description: "Starts a job that collects Cobertura coverage for one unit test project, or all of them one at a time, into coverage/<Assembly>.coverage.cobertura.xml, then reports per-assembly and Overall line coverage with the head SHA in COVERAGE.md shape. A successful run of all projects always writes its figures into the .NET section and commit line of COVERAGE.md at the repository root, leaving every other section as it is; a single-project run replaces only its assembly's row and sums Overall (.NET) again from every row's line counts, leaving Overall unchanged when a row has no counts. Returns the job id at once; call job_result to wait for its outcome",
+            description: "Starts a job that collects Cobertura coverage for one unit test project, or all of them one at a time, into coverage/<Assembly>.coverage.cobertura.xml, then reports per-assembly and Overall line coverage with the head SHA in COVERAGE.md shape. A successful run of all projects always writes its figures into the .NET section and commit line of COVERAGE.md at the repository root, leaving every other section as it is; a single-project run replaces only its assembly's row and sums Overall (.NET) again from every row's line counts, leaving Overall unchanged when a row has no counts. Returns the job id at once; call job_result to wait for its outcome. "
+                + JobToolText.ONE_JOB_AT_A_TIME,
             schema: [project],
             readOnly: false
         )

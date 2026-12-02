@@ -237,11 +237,7 @@ public sealed class ToolCallTests : TestBase, IDisposable
         CallToolResult result = await this.CallAsync(name: "build", arguments: [with(StringComparer.Ordinal)]);
 
         Assert.True(condition: result.IsError, userMessage: "busy is an error");
-        Assert.Contains(
-            expectedSubstring: "still running",
-            actualString: Text(result),
-            comparisonType: StringComparison.Ordinal
-        );
+        Assert.Equal(expected: RecordingJobRunner.BUSY_REFUSAL, actual: Text(result));
     }
 
     [Fact]

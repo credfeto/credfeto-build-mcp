@@ -23,7 +23,8 @@ public sealed class BuildCheckTool : BuildTool
         : base(
             name: ToolNames.BUILDCHECK,
             title: "Check project settings",
-            description: "Starts a job that runs buildcheck (FunFair.BuildCheck) on the solution with warnings as errors, for a pre-release or a release build. With a .NET tool manifest in the repository root or a parent directory it runs dotnet tool restore, then dotnet buildcheck; otherwise it runs the globally installed buildcheck, and refuses if there is none. Returns the job id at once; call job_result to wait for its outcome",
+            description: "Starts a job that runs buildcheck (FunFair.BuildCheck) on the solution with warnings as errors, for a pre-release or a release build. With a .NET tool manifest in the repository root or a parent directory it runs dotnet tool restore, then dotnet buildcheck; otherwise it runs the globally installed buildcheck, and refuses if there is none. Returns the job id at once; call job_result to wait for its outcome. "
+                + JobToolText.ONE_JOB_AT_A_TIME,
             schema: [mode],
             readOnly: false
         )
