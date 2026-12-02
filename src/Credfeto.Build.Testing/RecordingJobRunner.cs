@@ -13,6 +13,13 @@ public sealed class RecordingJobRunner : IJobRunner
 {
     public const string JOB_ID = "0123456789abcdef0123456789abcdef";
 
+    public const string BUSY_REFUSAL =
+        "Job "
+        + JOB_ID
+        + " (build, started 2026-11-16T09:30:00Z) is still running; call job_result with id "
+        + JOB_ID
+        + " and wait_seconds to wait for it, then start this one.";
+
     private readonly Lock _lock = new();
     private readonly Dictionary<string, JobResult> _results = [with(StringComparer.Ordinal)];
     private readonly List<JobDefinition> _started = [];
@@ -65,7 +72,7 @@ public sealed class RecordingJobRunner : IJobRunner
     {
         if (this.Busy)
         {
-            throw new JobAlreadyRunningException();
+            throw new JobAlreadyRunningException(BUSY_REFUSAL);
         }
 
         this._started.Add(definition);

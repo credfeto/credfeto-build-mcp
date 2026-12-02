@@ -24,7 +24,8 @@ public sealed class TestTool : BuildTool
         : base(
             name: ToolNames.TEST,
             title: "Run Python tests",
-            description: "Starts a job that runs pytest (-p no:cacheprovider --color=no -rfE) with each chosen project's .venv interpreter, from the project's directory, so the repository's own pytest configuration applies. It installs first, as restore does, when the venv is missing or its manifests changed. Returns the job id at once; call job_result to wait for its outcome, with pass/fail/skip counts (errors count as failures) and the failing test ids",
+            description: "Starts a job that runs pytest (-p no:cacheprovider --color=no -rfE) with each chosen project's .venv interpreter, from the project's directory, so the repository's own pytest configuration applies. It installs first, as restore does, when the venv is missing or its manifests changed. Returns the job id at once; call job_result to wait for its outcome, with pass/fail/skip counts (errors count as failures) and the failing test ids. "
+                + JobToolText.ONE_JOB_AT_A_TIME,
             schema: [package],
             readOnly: false
         )

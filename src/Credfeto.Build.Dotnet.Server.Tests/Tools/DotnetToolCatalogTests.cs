@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json;
 using Credfeto.Build.Dotnet.Server.Tests.Helpers;
 using Credfeto.Build.Dotnet.Server.Tools;
+using Credfeto.Build.Server.Tools;
 using Credfeto.Build.Testing;
 using FunFair.Test.Common;
 using ModelContextProtocol.Server;
@@ -177,6 +178,36 @@ public sealed class DotnetToolCatalogTests : TestBase
         Assert.DoesNotContain(collection: Create(TestRepositories.CoreTests), filter: static tool =>
             tool.ProtocolTool.Description?.Contains(value: "poll", comparisonType: StringComparison.OrdinalIgnoreCase)
             ?? false
+        );
+    }
+
+    [Fact]
+    public static void EveryJobStartingToolSaysOnlyOneJobRunsAtATime()
+    {
+        IReadOnlyList<McpServerTool> tools = Create(TestRepositories.CoreTests);
+        McpServerTool[] starting =
+        [
+            .. tools.Where(static tool => tool.ProtocolTool.Annotations?.ReadOnlyHint == false),
+        ];
+
+        Assert.NotEmpty(starting);
+
+        // Agents that start jobs as parallel calls get every call but the first refused
+        Assert.All(collection: starting, action: static tool =>
+            Assert.EndsWith(
+                expectedEndString: ". " + JobToolText.ONE_JOB_AT_A_TIME,
+                actualString: tool.ProtocolTool.Description,
+                comparisonType: StringComparison.Ordinal
+            )
+        );
+        Assert.All(
+            collection: tools.Where(static tool => tool.ProtocolTool.Annotations?.ReadOnlyHint != false),
+            action: static tool =>
+                Assert.DoesNotContain(
+                    expectedSubstring: JobToolText.ONE_JOB_AT_A_TIME,
+                    actualString: tool.ProtocolTool.Description,
+                    comparisonType: StringComparison.Ordinal
+                )
         );
     }
 

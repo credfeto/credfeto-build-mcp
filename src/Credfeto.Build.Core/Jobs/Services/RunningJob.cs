@@ -44,9 +44,12 @@ internal sealed class RunningJob : IAsyncDisposable
         this.Cancellation = cancellation;
         this._timeProvider = timeProvider;
         this._started = timeProvider.GetTimestamp();
+        this.StartedAt = timeProvider.GetUtcNow();
     }
 
     public string Id { get; }
+
+    public DateTimeOffset StartedAt { get; }
 
     public long Sequence { get; }
 

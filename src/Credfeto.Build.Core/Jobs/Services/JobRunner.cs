@@ -62,9 +62,11 @@ public sealed class JobRunner : IJobRunner, IAsyncDisposable
 
         lock (this._lock)
         {
-            if (this._jobs.Values.Any(static existing => existing.IsRunning))
+            RunningJob? running = this._jobs.Values.FirstOrDefault(static existing => existing.IsRunning);
+
+            if (running is not null)
             {
-                throw new JobAlreadyRunningException();
+                throw new JobAlreadyRunningException(Refusal(running));
             }
 
             evicted = this.EvictFinishedJobs();
@@ -79,6 +81,24 @@ public sealed class JobRunner : IJobRunner, IAsyncDisposable
         }
 
         return job.Status();
+    }
+
+    private static string Refusal(RunningJob running)
+    {
+        string started = running.StartedAt.UtcDateTime.ToString(
+            format: "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            provider: CultureInfo.InvariantCulture
+        );
+
+        return "Job "
+            + running.Id
+            + " ("
+            + running.Definition.Kind
+            + ", started "
+            + started
+            + ") is still running; call job_result with id "
+            + running.Id
+            + " and wait_seconds to wait for it, then start this one.";
     }
 
     public JobStatus? FindStatus(string id)

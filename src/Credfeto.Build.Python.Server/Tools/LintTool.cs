@@ -45,7 +45,8 @@ public sealed class LintTool : BuildTool
         : base(
             name: ToolNames.LINT,
             title: "Lint Python",
-            description: "Starts a job that runs what the global pre-commit hook and super-linter run for Python: flake8, then pylint (with the project's .venv site-packages on PYTHONPATH so its imports resolve), from the repository root with the repository's own configuration, then pylint --rcfile .github/linters/.python-lint when that file exists, as super-linter does. It stops at the first linter that fails. It installs first, as restore does, when the venv is missing or its manifests changed. Returns the job id at once; call job_result to wait for its outcome",
+            description: "Starts a job that runs what the global pre-commit hook and super-linter run for Python: flake8, then pylint (with the project's .venv site-packages on PYTHONPATH so its imports resolve), from the repository root with the repository's own configuration, then pylint --rcfile .github/linters/.python-lint when that file exists, as super-linter does. It stops at the first linter that fails. It installs first, as restore does, when the venv is missing or its manifests changed. Returns the job id at once; call job_result to wait for its outcome. "
+                + JobToolText.ONE_JOB_AT_A_TIME,
             schema: [Scope, package],
             readOnly: false
         )

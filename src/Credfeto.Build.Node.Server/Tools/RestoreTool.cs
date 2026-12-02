@@ -15,7 +15,8 @@ public sealed class RestoreTool : BuildTool
         : base(
             name: ToolNames.RESTORE,
             title: "Restore npm packages",
-            description: "Starts a job that runs npm ci --ignore-scripts --no-audit --no-fund in every install root, installing exactly what the lock file says. This is the only way to install; build, lint and test install first by themselves when node_modules is missing or out of date. Returns the job id at once; call job_result to wait for its outcome",
+            description: "Starts a job that runs npm ci --ignore-scripts --no-audit --no-fund in every install root, installing exactly what the lock file says. This is the only way to install; build, lint and test install first by themselves when node_modules is missing or out of date. Returns the job id at once; call job_result to wait for its outcome. "
+                + JobToolText.ONE_JOB_AT_A_TIME,
             schema: [],
             readOnly: false
         )

@@ -32,7 +32,8 @@ public sealed class CoverageTool : BuildTool
         : base(
             name: ToolNames.COVERAGE,
             title: "Measure Python line coverage",
-            description: "Starts a job that runs coverage run -m pytest (the test tool's flags) with each chosen project's .venv interpreter from the project's directory, then coverage xml to a server-owned file, installing first when the venv is missing or its manifests changed. The repository's own coverage configuration applies. Line coverage is reported per project and Overall. With package all, a successful run always writes its figures into the Python section and commit line of COVERAGE.md at the repository root, leaving every other section as it is; a single-project run replaces only that project's row and sums Overall (Python) again from every row's line counts, leaving Overall unchanged when a row has no counts. A failed run records nothing. Returns the job id at once; call job_result to wait for its outcome",
+            description: "Starts a job that runs coverage run -m pytest (the test tool's flags) with each chosen project's .venv interpreter from the project's directory, then coverage xml to a server-owned file, installing first when the venv is missing or its manifests changed. The repository's own coverage configuration applies. Line coverage is reported per project and Overall. With package all, a successful run always writes its figures into the Python section and commit line of COVERAGE.md at the repository root, leaving every other section as it is; a single-project run replaces only that project's row and sums Overall (Python) again from every row's line counts, leaving Overall unchanged when a row has no counts. A failed run records nothing. Returns the job id at once; call job_result to wait for its outcome. "
+                + JobToolText.ONE_JOB_AT_A_TIME,
             schema: [package],
             readOnly: false
         )

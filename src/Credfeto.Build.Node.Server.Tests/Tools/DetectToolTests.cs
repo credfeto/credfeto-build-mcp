@@ -69,6 +69,50 @@ public sealed class DetectToolTests : TestBase
         );
     }
 
+    [Fact]
+    public void EveryJobStartingToolSaysOnlyOneJobRunsAtATime()
+    {
+        NodeRepository repository = new(
+            RepositoryRoot: ROOT,
+            InstallRoots: [new NodeInstallRoot(RelativeDirectory: ".", LockFile: "package-lock.json")],
+            Packages:
+            [
+                new NodePackage(
+                    Name: "example",
+                    RelativeDirectory: ".",
+                    Scripts: ["build", "lint", "test", "test:coverage", "typecheck"]
+                )
+                {
+                    TestRunner = NodeTestRunner.Vitest,
+                },
+            ],
+            Timeout: TimeSpan.FromMinutes(30)
+        );
+        IReadOnlyList<McpServerTool> tools = Catalog(TestTools.Detected(repository));
+        McpServerTool[] starting =
+        [
+            .. tools.Where(static tool => tool.ProtocolTool.Annotations?.ReadOnlyHint == false),
+        ];
+
+        Assert.NotEmpty(starting);
+        Assert.All(collection: starting, action: static tool =>
+            Assert.EndsWith(
+                expectedEndString: ". " + JobToolText.ONE_JOB_AT_A_TIME,
+                actualString: tool.ProtocolTool.Description,
+                comparisonType: StringComparison.Ordinal
+            )
+        );
+        Assert.All(
+            collection: tools.Where(static tool => tool.ProtocolTool.Annotations?.ReadOnlyHint != false),
+            action: static tool =>
+                Assert.DoesNotContain(
+                    expectedSubstring: JobToolText.ONE_JOB_AT_A_TIME,
+                    actualString: tool.ProtocolTool.Description,
+                    comparisonType: StringComparison.Ordinal
+                )
+        );
+    }
+
     private static IReadOnlyList<McpServerTool> Catalog(NodeDetection detection)
     {
         return NodeToolCatalog.Create(detection: detection, context: TestTools.Context(detection));
