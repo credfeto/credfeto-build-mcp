@@ -15,6 +15,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - buildcheck and cleanup use the global tool when no manifest exists; refusal names what to install
 ### Changed
 - Job refusal names the running job (id, kind, start) and tools state one job runs at a time - #66
+- Target linux-x64 only so restore stops pulling linux-arm64 runtime packs
 ### Deprecated
 ### Removed
 ### Deployment Changes
