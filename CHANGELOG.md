@@ -16,6 +16,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Changed
 - Job refusal names the running job (id, kind, start) and tools state one job runs at a time - #66
 - Target linux-x64 only so restore stops pulling linux-arm64 runtime packs
+- SDK - Updated DotNet SDK to 11.0.101
 ### Deprecated
 ### Removed
 ### Deployment Changes
