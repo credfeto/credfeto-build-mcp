@@ -12,11 +12,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Security
 ### Added
 ### Fixed
-- buildcheck and cleanup use the global tool when no manifest exists; refusal names what to install
 ### Changed
-- Job refusal names the running job (id, kind, start) and tools state one job runs at a time - #66
-- Target linux-x64 only so restore stops pulling linux-arm64 runtime packs
-- SDK - Updated DotNet SDK to 11.0.101
 ### Deprecated
 ### Removed
 ### Deployment Changes
@@ -24,6 +20,14 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 <!--
 Releases that have at least been deployed to staging, BUT NOT necessarily released to live.  Changes should be moved from [Unreleased] into here as they are merged into the appropriate release branch
 -->
+
+## [0.0.14] - 2026-12-10
+### Fixed
+- buildcheck and cleanup use the global tool when no manifest exists; refusal names what to install
+### Changed
+- Job refusal names the running job (id, kind, start) and tools state one job runs at a time - #66
+- Target linux-x64 only so restore stops pulling linux-arm64 runtime packs
+- SDK - Updated DotNet SDK to 11.0.101
 
 ## [0.0.13] - 2026-11-30
 ### Changed
