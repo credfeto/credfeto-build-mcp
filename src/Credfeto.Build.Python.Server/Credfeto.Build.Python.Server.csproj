@@ -73,7 +73,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.13" IncludeAssets="compile;runtime" />
     <PackageReference Include="ModelContextProtocol.Core" Version="2.3.0" IncludeAssets="compile;runtime" />
-    <PackageReference Include="Tomlyn" Version="2.11.1" IncludeAssets="compile;runtime" />
+    <PackageReference Include="Tomlyn" Version="2.11.2" IncludeAssets="compile;runtime" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="AsyncFixer" Version="2.1.0" PrivateAssets="All" ExcludeAssets="runtime" />
