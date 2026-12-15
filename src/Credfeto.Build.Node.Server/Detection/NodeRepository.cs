@@ -31,6 +31,10 @@ public sealed record NodeRepository(
     // with no tests whose runner fails when it finds none
     public IReadOnlyList<string> CoverageExclude { get; init; } = [];
 
+    // The directories of each install root with workspaces that are not packages, which coverage gives rows of their
+    // own when the install root's coverage configuration reports lines in them
+    public IReadOnlyList<NodeSharedDirectory> SharedDirectories { get; init; } = [];
+
     public bool IsCoverageExcluded(NodePackage package)
     {
         return this.CoverageExclude.Any(package.IsNamedBy);

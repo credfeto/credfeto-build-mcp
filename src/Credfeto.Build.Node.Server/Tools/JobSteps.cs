@@ -36,13 +36,18 @@ internal static class JobSteps
                 packages: targets.Select(static target => target.Run.Package),
                 npm: npm
             ),
-            .. targets.Select(target =>
-                NpmCommands.RunScript(repository: repository, run: target.Run, npm: npm) with
-                {
-                    MoveFileAfter = target.Move,
-                }
-            ),
+            .. targets.Select(target => Step(repository: repository, target: target, npm: npm)),
         ];
+    }
+
+    private static ProcessStep Step(NodeRepository repository, CoverageTarget target, string npm)
+    {
+        ProcessStep step = NpmCommands.RunScript(repository: repository, run: target.Run, npm: npm) with
+        {
+            MoveFileAfter = target.Move,
+        };
+
+        return target.StepName is { } name ? step with { Name = name } : step;
     }
 
     // A target whose script is tsc has no typecheck script of its own, so the local tsc checks its tsconfig.json

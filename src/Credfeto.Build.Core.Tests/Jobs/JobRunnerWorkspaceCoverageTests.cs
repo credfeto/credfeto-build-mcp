@@ -141,6 +141,56 @@ public sealed class JobRunnerWorkspaceCoverageTests : TestBase, IDisposable
     }
 
     [Fact]
+    public async Task RoutedReportsAreSplitByDirectoryAndALineHitInAnyRunCountsAsync()
+    {
+        string web = await this.WriteReportAsync("packages/web/coverage/cobertura-coverage.xml");
+        string core = await this._logs.WriteAsync(
+            relative: "packages/core/coverage/cobertura-coverage.xml",
+            content: CoberturaSamples.WORKSPACES_OTHER_RUN,
+            cancellationToken: this.CancellationToken()
+        );
+        IReadOnlyList<CoverageRoute> routes =
+        [
+            new(Directory: "packages/web", Component: WEB),
+            new(Directory: "packages/core", Component: CORE),
+            new(Directory: "packages/web-admin", Component: null),
+        ];
+
+        JobResult result = await this.RunAsync(
+            Definition() with
+            {
+                CoverageFiles = [web, core],
+                CoverageComponents = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    [web] = WEB,
+                    [core] = CORE,
+                },
+                CoverageComponentDirectories = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    [web] = "packages/web",
+                    [core] = "packages/core",
+                },
+                CoverageComponentRoutes = new Dictionary<string, IReadOnlyList<CoverageRoute>>(StringComparer.Ordinal)
+                {
+                    [web] = routes,
+                    [core] = routes,
+                },
+            }
+        );
+
+        // The routes take the place of the components and directories: packages/web/a.ts line 2 and
+        // packages/core/d.ts were missed by the first run and hit by the second
+        Assert.Empty(result.CoverageErrors);
+        Assert.NotNull(result.Coverage);
+        IReadOnlyList<AssemblyCoverage> expected =
+        [
+            new(Name: CORE, LinesCovered: 1, LinesValid: 1, LineCoverage: 100d),
+            new(Name: WEB, LinesCovered: 3, LinesValid: 3, LineCoverage: 100d),
+        ];
+        Assert.Equal(expected: expected, actual: result.Coverage.Assemblies);
+    }
+
+    [Fact]
     public async Task AWorkspaceWithNoReportIsNamedAndTheOthersKeepTheirFiguresAsync()
     {
         string web = await this.WriteReportAsync("packages/web/coverage/cobertura-coverage.xml");

@@ -132,6 +132,7 @@ public static class JobStarter
             CoverageLanguage = coverage.Language,
             CoverageComponents = coverage.Components,
             CoverageComponentDirectories = coverage.ComponentDirectories,
+            CoverageComponentRoutes = coverage.ComponentRoutes,
             CoverageReportRemovedComponents = coverage.RemovedComponents,
             Resources = resources,
         };

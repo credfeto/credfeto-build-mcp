@@ -184,9 +184,143 @@ public sealed class CoverageToolTests : TestBase, IDisposable
         Assert.Equal(expected: WEB, actual: definition.CoverageComponents[webReport]);
         Assert.Equal(expected: CORE, actual: definition.CoverageComponents[coreReport]);
         Assert.NotNull(definition.CoverageComponentDirectories);
-        Assert.Equal(expected: "packages/web", actual: definition.CoverageComponentDirectories[webReport]);
-        Assert.Equal(expected: "packages/core", actual: definition.CoverageComponentDirectories[coreReport]);
+        Assert.Empty(definition.CoverageComponentDirectories);
+        Assert.NotNull(definition.CoverageComponentRoutes);
+        IReadOnlyList<CoverageRoute> routes =
+        [
+            new(Directory: "packages/web", Component: WEB),
+            new(Directory: "packages/core", Component: CORE),
+        ];
+        Assert.Equal(expected: routes, actual: definition.CoverageComponentRoutes[webReport]);
+        Assert.Equal(expected: routes, actual: definition.CoverageComponentRoutes[coreReport]);
         Assert.Null(definition.Note);
+    }
+
+    [Fact]
+    public async Task SharedDirectoriesAreRowsOfTheirOwnAndTheirTestsRunLastAsync()
+    {
+        CallToolResult result = await this.CallAsync(repository: this.SharedWorkspace(), arguments: Arguments());
+
+        Assert.False(condition: result.IsError, userMessage: Text(result));
+        JobDefinition definition = Assert.Single(this._runner.Started);
+        Assert.Equal(
+            expected:
+            [
+                "restore .",
+                "test:coverage " + ROOT + " packages/web",
+                "test:coverage " + ROOT + " packages/core",
+                "test:coverage " + ROOT + " shared directories",
+            ],
+            actual: definition.Steps.Select(static step => step.Name),
+            comparer: StringComparer.Ordinal
+        );
+        Assert.Equal(
+            expected:
+            [
+                "run",
+                "test:coverage",
+                "--",
+                "--maxWorkers=2",
+                "--passWithNoTests",
+                "build_scripts/",
+                "src/shared/",
+            ],
+            actual: definition.Steps[3].Arguments,
+            comparer: StringComparer.Ordinal
+        );
+        Assert.Null(definition.Steps[3].MoveFileAfter);
+
+        string rootReport = this.InRepository("coverage/cobertura-coverage.xml");
+        string webReport = this.InRepository("packages/web/coverage/cobertura-coverage.xml");
+        Assert.Equal(expected: rootReport, actual: definition.CoverageFiles[^1]);
+
+        // The install root's own directory takes the files directly in it; a walked directory is a row only for its
+        // own files; the workspaces keep their rows
+        IReadOnlyList<CoverageRoute> routes =
+        [
+            new(Directory: ".", Component: "."),
+            new(Directory: "build_scripts", Component: "build_scripts"),
+            new(Directory: "src", Component: "src"),
+            new(Directory: "src/shared", Component: "src/shared"),
+            new(Directory: "packages/web", Component: WEB),
+            new(Directory: "packages/core", Component: CORE),
+        ];
+        Assert.NotNull(definition.CoverageComponentRoutes);
+        Assert.Equal(expected: routes, actual: definition.CoverageComponentRoutes[webReport]);
+        Assert.Equal(expected: routes, actual: definition.CoverageComponentRoutes[rootReport]);
+    }
+
+    [Fact]
+    public async Task AWorkspaceWithItsOwnScriptIsLeftOutOfTheInstallRootsReportsAsync()
+    {
+        NodeRepository shared = this.SharedWorkspace();
+        NodeRepository repository = shared with
+        {
+            Packages =
+            [
+                shared.Packages[0],
+                shared.Packages[1],
+                shared.Packages[2] with
+                {
+                    Scripts = [NodeScripts.TEST_COVERAGE],
+                    ScriptNames = [NodeScripts.TEST_COVERAGE],
+                },
+            ],
+        };
+
+        CallToolResult result = await this.CallAsync(repository: repository, arguments: Arguments());
+
+        Assert.False(condition: result.IsError, userMessage: Text(result));
+        JobDefinition definition = Assert.Single(this._runner.Started);
+        string rootReport = this.InRepository("coverage/cobertura-coverage.xml");
+        string coreReport = this.InRepository("packages/core/coverage/cobertura-coverage.xml");
+        Assert.NotNull(definition.CoverageComponentRoutes);
+        Assert.Contains(
+            expected: new CoverageRoute(Directory: "packages/core", Component: null),
+            collection: definition.CoverageComponentRoutes[rootReport]
+        );
+        Assert.False(
+            condition: definition.CoverageComponentRoutes.ContainsKey(coreReport),
+            userMessage: "its own script's report is its own row"
+        );
+    }
+
+    [Fact]
+    public void SharedDirectoriesThatAreNotWalkedAreChoices()
+    {
+        Assert.Equal(
+            expected: [ScriptTargets.ALL, CORE, WEB, "build_scripts", "src/shared"],
+            actual: PackageChoices(this.Tools(this.SharedWorkspace())),
+            comparer: StringComparer.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task CoverageOfOneSharedDirectoryRunsTheInstallRootsScriptLimitedToItAsync()
+    {
+        CallToolResult result = await this.CallAsync(
+            repository: this.SharedWorkspace(),
+            arguments: Arguments(("package", "src/shared"))
+        );
+
+        Assert.False(condition: result.IsError, userMessage: Text(result));
+        JobDefinition definition = Assert.Single(this._runner.Started);
+        string rootReport = this.InRepository("coverage/cobertura-coverage.xml");
+        Assert.Equal(
+            expected: ["restore .", "test:coverage " + ROOT + " src/shared/"],
+            actual: definition.Steps.Select(static step => step.Name),
+            comparer: StringComparer.Ordinal
+        );
+        Assert.Equal(
+            expected: ["run", "test:coverage", "--", "--maxWorkers=2", "--passWithNoTests", "src/shared/"],
+            actual: definition.Steps[1].Arguments,
+            comparer: StringComparer.Ordinal
+        );
+        Assert.Equal(expected: "src/shared", actual: definition.CoverageReportComponent);
+        Assert.Empty(definition.CoverageReportRemovedComponents);
+        Assert.Equal(expected: [rootReport], actual: definition.CoverageFiles, comparer: StringComparer.Ordinal);
+        Assert.NotNull(definition.CoverageComponentDirectories);
+        Assert.Equal(expected: "src/shared", actual: definition.CoverageComponentDirectories[rootReport]);
     }
 
     [Fact]
@@ -524,6 +658,21 @@ public sealed class CoverageToolTests : TestBase, IDisposable
             rootRunner: rootRunner,
             packageScripts: [NodeScripts.TEST]
         );
+    }
+
+    // The scoped workspace with a shared source directory and build scripts beside its workspaces
+    private NodeRepository SharedWorkspace()
+    {
+        return this.ScopedWorkspace(NodeTestRunner.Vitest) with
+        {
+            SharedDirectories =
+            [
+                new NodeSharedDirectory(RelativeDirectory: ".", InstallRoot: ".", Walked: true),
+                new NodeSharedDirectory(RelativeDirectory: "build_scripts", InstallRoot: ".", Walked: false),
+                new NodeSharedDirectory(RelativeDirectory: "src", InstallRoot: ".", Walked: true),
+                new NodeSharedDirectory(RelativeDirectory: "src/shared", InstallRoot: ".", Walked: false),
+            ],
+        };
     }
 
     private NodeRepository Workspace(

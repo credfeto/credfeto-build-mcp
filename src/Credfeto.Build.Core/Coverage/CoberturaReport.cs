@@ -40,6 +40,66 @@ public sealed record CoberturaReport(IReadOnlyList<CoberturaPackage> Packages)
         ]);
     }
 
+    // The report split into one component per route: each file's lines go to the route of the deepest directory
+    // that holds it, and a file under no route, or under a route with no component, is left out. A line hit in any
+    // Cobertura package of the report counts as hit
+    public CoberturaReport Routed(IReadOnlyList<CoverageRoute> routes)
+    {
+        (string Prefix, string? Component)[] prefixes =
+        [
+            .. routes
+                .Select(static route => (Prefix: Prefix(route.Directory), route.Component))
+                .OrderByDescending(static route => route.Prefix.Length),
+        ];
+        Dictionary<string, string?> componentOfFile = [with(StringComparer.Ordinal)];
+        Dictionary<string, Dictionary<SourceLine, bool>> components = [with(StringComparer.Ordinal)];
+
+        foreach ((SourceLine line, bool hit) in this.Packages.SelectMany(static package => package.Lines))
+        {
+            if (!componentOfFile.TryGetValue(key: line.File, value: out string? component))
+            {
+                component = ComponentOf(file: Normalise(line.File), prefixes: prefixes);
+                componentOfFile.Add(key: line.File, value: component);
+            }
+
+            if (component is null)
+            {
+                continue;
+            }
+
+            if (!components.TryGetValue(key: component, value: out Dictionary<SourceLine, bool>? lines))
+            {
+                lines = [];
+                components.Add(key: component, value: lines);
+            }
+
+            lines[line] = lines.TryGetValue(key: line, value: out bool existing) && existing || hit;
+        }
+
+        return new([.. components.Select(static pair => new CoberturaPackage(Name: pair.Key, Lines: pair.Value))]);
+    }
+
+    private static string? ComponentOf(string file, (string Prefix, string? Component)[] prefixes)
+    {
+        foreach ((string prefix, string? component) in prefixes)
+        {
+            if (file.StartsWith(value: prefix, comparisonType: StringComparison.Ordinal))
+            {
+                return component;
+            }
+        }
+
+        return null;
+    }
+
+    // "." is the report's whole root, which every file is under
+    private static string Prefix(string directory)
+    {
+        string trimmed = Normalise(directory).TrimEnd('/');
+
+        return trimmed.Length == 0 || StringComparer.Ordinal.Equals(x: trimmed, y: ".") ? string.Empty : trimmed + "/";
+    }
+
     private static string Normalise(string path)
     {
         return path.Replace(oldChar: '\\', newChar: '/');

@@ -12,6 +12,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Security
 ### Added
 ### Fixed
+- Node coverage all also gives rows to non-workspace source its root config covers - #85
 ### Changed
 ### Deprecated
 ### Removed

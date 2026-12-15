@@ -143,6 +143,11 @@ public static class NodeDetector
             CoverageFile = coverageFile,
             MemoryPerWorkerMb = memoryPerWorkerMb,
             CoverageExclude = overrides?.CoverageExclude ?? [],
+            SharedDirectories = SharedDirectoryScan.Find(
+                repositoryRoot: scan.RepositoryRoot,
+                installRoots: scan.InstallRoots,
+                packages: scan.Packages
+            ),
         };
     }
 

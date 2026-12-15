@@ -218,6 +218,54 @@ public sealed class NodeDetectorTests : TestBase, IDisposable
     }
 
     [Fact]
+    public async Task DirectoriesBesideTheWorkspacesThatAreNotPackagesAreFoundAsync()
+    {
+        await NpmRepository.WriteAsync(
+            repository: this._repository,
+            directory: "",
+            manifest: """{ "name": "root", "workspaces": ["src/apps/*"] }""",
+            lockFile: NpmRepository.NPM_LOCK_FILE,
+            cancellationToken: this.CancellationToken()
+        );
+        await this.WritePackageAsync(directory: "src/apps/web", manifest: """{ "name": "web" }""");
+        await this.WritePackageAsync(directory: "patches/left-pad", manifest: """{ "name": "left-pad" }""");
+        await this.WritePackageAsync(directory: "node_modules/jest", manifest: """{ "name": "jest" }""");
+        await this.WriteFileAsync("src/shared/util.ts");
+        await this.WriteFileAsync("src/loose.ts");
+        await this.WriteFileAsync("build_scripts/build.ts");
+        await this.WriteFileAsync(".github/workflows/build.yml");
+        await this.WriteFileAsync("coverage/cobertura-coverage.xml");
+
+        NodeRepository repository = await this.DetectRepositoryAsync();
+
+        // patches has no package.json of its own but its child does, so each patched package is a row of its own
+        Assert.Equal(
+            expected:
+            [
+                new NodeSharedDirectory(RelativeDirectory: ".", InstallRoot: ".", Walked: true),
+                new NodeSharedDirectory(RelativeDirectory: "build_scripts", InstallRoot: ".", Walked: false),
+                new NodeSharedDirectory(RelativeDirectory: "patches", InstallRoot: ".", Walked: true),
+                new NodeSharedDirectory(RelativeDirectory: "patches/left-pad", InstallRoot: ".", Walked: false),
+                new NodeSharedDirectory(RelativeDirectory: "src", InstallRoot: ".", Walked: true),
+                new NodeSharedDirectory(RelativeDirectory: "src/apps", InstallRoot: ".", Walked: true),
+                new NodeSharedDirectory(RelativeDirectory: "src/shared", InstallRoot: ".", Walked: false),
+            ],
+            actual: repository.SharedDirectories
+        );
+    }
+
+    [Fact]
+    public async Task AnInstallRootWithoutWorkspacesHasNoSharedDirectoriesAsync()
+    {
+        await NpmRepository.WriteAsync(repository: this._repository, cancellationToken: this.CancellationToken());
+        await this.WriteFileAsync("src/index.ts");
+
+        NodeRepository repository = await this.DetectRepositoryAsync();
+
+        Assert.Empty(repository.SharedDirectories);
+    }
+
+    [Fact]
     public async Task ObjectWorkspacesAreExpandedAsync()
     {
         await NpmRepository.WriteAsync(
@@ -497,6 +545,15 @@ public sealed class NodeDetectorTests : TestBase, IDisposable
         _ = await this._repository.WriteAsync(
             relative: directory + "/package.json",
             content: manifest,
+            cancellationToken: this.CancellationToken()
+        );
+    }
+
+    private async ValueTask WriteFileAsync(string relative)
+    {
+        _ = await this._repository.WriteAsync(
+            relative: relative,
+            content: "export {};",
             cancellationToken: this.CancellationToken()
         );
     }

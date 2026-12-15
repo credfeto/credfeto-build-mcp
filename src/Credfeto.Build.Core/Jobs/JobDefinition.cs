@@ -38,6 +38,11 @@ public sealed record JobDefinition(
     // file's path: a root script run for one workspace also reports the other workspaces' files it loaded
     public IReadOnlyDictionary<string, string>? CoverageComponentDirectories { get; init; }
 
+    // When set, how a coverage file's lines are split into components by directory, keyed by the file's path: an
+    // install root's script reports every file its configuration covers, workspaces and shared directories alike.
+    // Takes the place of the file's component and directory
+    public IReadOnlyDictionary<string, IReadOnlyList<CoverageRoute>>? CoverageComponentRoutes { get; init; }
+
     // Rows a single-component report removes from the section as it replaces its own, such as a whole-install-root
     // row that the per-workspace rows replace
     public IReadOnlyList<string> CoverageReportRemovedComponents { get; init; } = [];

@@ -445,6 +445,14 @@ public sealed class JobRunner : IJobRunner, IAsyncDisposable
 
     private static CoberturaReport Component(JobDefinition definition, string file, CoberturaReport report)
     {
+        if (
+            definition.CoverageComponentRoutes is { } routes
+            && routes.TryGetValue(key: file, value: out IReadOnlyList<CoverageRoute>? fileRoutes)
+        )
+        {
+            return report.Routed(fileRoutes);
+        }
+
         CoberturaReport limited =
             definition.CoverageComponentDirectories is { } directories
             && directories.TryGetValue(key: file, value: out string? directory)

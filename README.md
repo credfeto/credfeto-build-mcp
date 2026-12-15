@@ -367,7 +367,7 @@ watched directory, or by the next `detect` call, which always detects afresh.
 | --- | --- | --- |
 | `add_package` | `package_id`, `version` (optional), `dev`, `package` | `npm install <id>@<version>` into one package's `package.json` (`--save-dev` with `dev`), then lists the version installed. |
 | `build` | `package`, `args` (optional list) | `npm run build`, with `args` after `--`; offered only when some package has a `build` script. See Script arguments below. |
-| `coverage` | `package` | Measures each package as its own row, one run per package: the package's own coverage script, otherwise its install root's script limited to the package's directory. Reads the Cobertura report each run writes; offered only when some package can be measured. With `package` `all`, a successful run always writes the `## Node` section of `COVERAGE.md`; a single-package run replaces only its own row. See Node coverage below. |
+| `coverage` | `package` | Measures each package as its own row, one run per package: the package's own coverage script, otherwise its install root's script limited to the package's directory; source outside every workspace that the install root's settings cover gets a row per directory. Reads the Cobertura report each run writes; offered only when some package can be measured. With `package` `all`, a successful run always writes the `## Node` section of `COVERAGE.md`; a single-package run replaces only its own row. See Node coverage below. |
 | `detect` | none | Lists the install roots and their lock files, the packages with their directories, install roots, scripts and test runners, the timeout and any overrides error, as they are now. |
 | `job_result`, `job_status` | `id`; `wait_seconds` on `job_result` | As for the .NET server: `job_result` waits for the job to finish. |
 | `lint` | `package`, `args` (optional list) | `npm run lint`, with `args` after `--`; offered only when some package has a `lint` script. See Script arguments below. |
@@ -461,10 +461,21 @@ measured is exactly what the repository configured; when no package can be measu
   install root, with the workspace's directory after `--` as the runner's path filter, as the `test` tool does. This
   needs the install root's runner to be Vitest or Jest, the runners known to take a path filter. The report it writes
   in the install root is moved into the workspace's directory once the run ends, whatever its exit code, and only the
-  lines of files inside that directory are counted, since the runner may report every file its coverage settings
-  include.
+  lines of files inside that directory are counted when that workspace is measured alone.
 - **Install roots with workspaces:** an install root that has workspace packages is measured through them, so it has
   no row of its own and is not a `package` choice. An install root without workspaces runs its own script, as before.
+- **Shared directories:** the install root's script also reports the files its coverage settings cover outside every
+  workspace: shared source, build scripts, a patched package. `detect` lists these directories (`sharedDirectories`).
+  The search walks down from the install root through directories that hold a package, or whose child directories
+  have a `package.json`, and stops at the first directory that does neither; `node_modules`, dot directories,
+  `coverage` and `dist` are skipped. With `package` `all`, each report the install root's script writes is split by
+  directory rather than limited to one workspace: a row per workspace and per shared directory, named by its path
+  (files directly in a walked directory count under that directory, `.` for the install root itself). A line hit in
+  any run counts as hit, so Overall (Node) matches one run of the whole repository while only one runner is alive at a
+  time. A workspace measured by its own script, or left out, is dropped from those reports. One more run of the
+  install root's script, with `--passWithNoTests` and the shared directories after `--`, runs the tests kept there. A
+  directory gets a row only when the coverage settings report lines in it, and each directory the search stopped at
+  is also a `package` choice, measured alone by the install root's script limited to it.
 - **Not measured:** a workspace package that neither has the script nor can be measured through its install root is
   named in `job_result`'s `note`.
 - **`node.coverageExclude`:** packages, by name or by directory, to leave out on purpose. They are not run, not named

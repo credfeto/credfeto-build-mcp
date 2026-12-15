@@ -47,6 +47,10 @@ public sealed class DetectToolTests : TestBase
         Assert.Equal(expected: "test", actual: package.GetProperty("scripts")[0].GetString());
         Assert.Equal(expected: ".", actual: package.GetProperty("installRoot").GetString());
         Assert.Equal(expected: "vitest", actual: package.GetProperty("testRunner").GetString());
+        JsonElement shared = root.GetProperty("sharedDirectories")[0];
+        Assert.Equal(expected: "src/shared", actual: shared.GetProperty("directory").GetString());
+        Assert.Equal(expected: ".", actual: shared.GetProperty("installRoot").GetString());
+        Assert.False(condition: shared.GetProperty("walked").GetBoolean(), userMessage: "the search stopped there");
         Assert.Equal(expected: 30, actual: root.GetProperty("timeoutMinutes").GetInt32());
         Assert.False(
             condition: root.TryGetProperty(propertyName: "overridesError", value: out _),
@@ -131,7 +135,13 @@ public sealed class DetectToolTests : TestBase
                 },
             ],
             Timeout: TimeSpan.FromMinutes(30)
-        );
+        )
+        {
+            SharedDirectories =
+            [
+                new NodeSharedDirectory(RelativeDirectory: "src/shared", InstallRoot: ".", Walked: false),
+            ],
+        };
 
         return new(
             RepositoryRoot: ROOT,
