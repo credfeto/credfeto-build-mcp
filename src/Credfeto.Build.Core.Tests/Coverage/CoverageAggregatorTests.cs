@@ -65,6 +65,39 @@ public sealed class CoverageAggregatorTests : TestBase
     }
 
     [Fact]
+    public async Task ARoutedReportCountsEachFileUnderTheDeepestDirectoryThatHoldsItAsync()
+    {
+        CoberturaReport report = await this.ParseAsync(CoberturaSamples.WORKSPACES);
+
+        CoverageSummary summary = CoverageAggregator.Combine([
+            report.Routed([
+                new CoverageRoute(Directory: ".", Component: "shared"),
+                new CoverageRoute(Directory: "packages/web/", Component: "@example/web"),
+                new CoverageRoute(Directory: "packages/web-admin", Component: null),
+            ]),
+        ]);
+
+        // packages/web-admin is left out, packages/core falls to the root's row, and a Windows separator still matches
+        Assert.Equal(
+            expected: [new("@example/web", 2, 3, 66.67d), new("shared", 0, 1, 0d)],
+            actual: summary.Assemblies
+        );
+        Assert.Equal(expected: new(CoverageAggregator.OVERALL, 2, 4, 50d), actual: summary.Overall);
+    }
+
+    [Fact]
+    public async Task AFileUnderNoRouteIsLeftOutAsync()
+    {
+        CoberturaReport report = await this.ParseAsync(CoberturaSamples.WORKSPACES);
+
+        CoverageSummary summary = CoverageAggregator.Combine([
+            report.Routed([new CoverageRoute(Directory: "packages/core", Component: "@example/core")]),
+        ]);
+
+        Assert.Equal(expected: new("@example/core", 0, 1, 0d), actual: Assert.Single(summary.Assemblies));
+    }
+
+    [Fact]
     public static void NoReportsGiveZeroOverall()
     {
         CoverageSummary summary = CoverageAggregator.Combine([]);

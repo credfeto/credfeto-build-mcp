@@ -20,6 +20,9 @@ public sealed record JobCoverage(
     // The directory each named file's lines are limited to, for a report that also covers files outside its component
     public IReadOnlyDictionary<string, string>? ComponentDirectories { get; init; }
 
+    // How each named file's lines are split into components by directory, in place of its component and directory
+    public IReadOnlyDictionary<string, IReadOnlyList<CoverageRoute>>? ComponentRoutes { get; init; }
+
     // Rows a ReportComponent update removes, as the rows it replaces
     public IReadOnlyList<string> RemovedComponents { get; init; } = [];
 }

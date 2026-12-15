@@ -142,4 +142,31 @@ internal static class CoberturaSamples
           </packages>
         </coverage>
         """;
+
+    // The same files as WORKSPACES from another run: packages/web/a.ts line 2 and packages/core/d.ts line 1 were hit
+    public const string WORKSPACES_OTHER_RUN = """
+        <?xml version="1.0" ?>
+        <coverage lines-valid="2" lines-covered="2" line-rate="1" version="0.1">
+          <packages>
+            <package name="packages.web" line-rate="1">
+              <classes>
+                <class name="a.ts" filename="packages/web/a.ts">
+                  <lines>
+                    <line number="2" hits="3"/>
+                  </lines>
+                </class>
+              </classes>
+            </package>
+            <package name="packages.core" line-rate="1">
+              <classes>
+                <class name="d.ts" filename="packages/core/d.ts">
+                  <lines>
+                    <line number="1" hits="1"/>
+                  </lines>
+                </class>
+              </classes>
+            </package>
+          </packages>
+        </coverage>
+        """;
 }

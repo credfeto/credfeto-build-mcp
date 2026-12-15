@@ -19,7 +19,7 @@ public sealed class DetectTool : BuildTool
         : base(
             name: ToolNames.DETECT,
             title: "Detect Node",
-            description: "Lists the npm install roots with their lock files, and the packages (workspaces included) with their install root, the build, lint, test, test:noe2e and test:coverage scripts each has, and the test runner its tests use (vitest, jest, node --test or unknown), as they are now (the repository is detected afresh on every call)",
+            description: "Lists the npm install roots with their lock files, and the packages (workspaces included) with their install root, the build, lint, test, test:noe2e and test:coverage scripts each has, and the test runner its tests use (vitest, jest, node --test or unknown), the shared directories of each install root with workspaces that are not packages (each a coverage row of its own when the root's coverage configuration reports lines in it; a walked one holds packages and counts only the files directly in it), as they are now (the repository is detected afresh on every call)",
             schema: [],
             readOnly: true
         )
@@ -54,6 +54,14 @@ public sealed class DetectTool : BuildTool
                     InstallRoot: package.InstallRoot,
                     Scripts: package.Scripts,
                     TestRunner: RunnerName(package.TestRunner)
+                )),
+            ],
+            SharedDirectories:
+            [
+                .. repository.SharedDirectories.Select(static shared => new DetectedSharedDirectory(
+                    Directory: shared.RelativeDirectory,
+                    InstallRoot: shared.InstallRoot,
+                    Walked: shared.Walked
                 )),
             ],
             TimeoutMinutes: (int)repository.Timeout.TotalMinutes,

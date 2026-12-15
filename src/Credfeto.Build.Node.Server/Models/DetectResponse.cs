@@ -9,6 +9,7 @@ public sealed record DetectResponse(
     string PackageManager,
     IReadOnlyList<DetectedInstallRoot> InstallRoots,
     IReadOnlyList<DetectedPackage> Packages,
+    IReadOnlyList<DetectedSharedDirectory> SharedDirectories,
     int TimeoutMinutes,
     string? OverridesError
 );
