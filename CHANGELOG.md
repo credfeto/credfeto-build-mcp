@@ -12,7 +12,6 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Security
 ### Added
 ### Fixed
-- Node coverage all also gives rows to non-workspace source its root config covers - #85
 ### Changed
 ### Deprecated
 ### Removed
@@ -21,6 +20,10 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 <!--
 Releases that have at least been deployed to staging, BUT NOT necessarily released to live.  Changes should be moved from [Unreleased] into here as they are merged into the appropriate release branch
 -->
+
+## [0.0.15] - 2026-12-15
+### Fixed
+- Node coverage all also gives rows to non-workspace source its root config covers - #85
 
 ## [0.0.14] - 2026-12-10
 ### Fixed
