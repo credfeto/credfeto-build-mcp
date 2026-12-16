@@ -16,7 +16,7 @@ using Xunit;
 namespace Credfeto.Build.Core.Tests.Jobs;
 
 // An install root's coverage script run once per workspace: its report is moved aside after each run, limited to the
-// workspace's directory, and a single workspace's row replaces the install root's old row
+// workspace's directory, and a single workspace's run reports its figures without touching COVERAGE.md
 public sealed class JobRunnerWorkspaceCoverageTests : TestBase, IDisposable
 {
     private const string ROOT = "example-root";
@@ -232,20 +232,18 @@ public sealed class JobRunnerWorkspaceCoverageTests : TestBase, IDisposable
     }
 
     [Fact]
-    public async Task OneWorkspacesRowReplacesItsInstallRootsRowAsync()
+    public async Task OneWorkspacesRunReportsItsFiguresAndLeavesCoverageMdUnchangedAsync()
     {
         string report = this._logs.Combine(CoverageFile.FILE_NAME);
-        await File.WriteAllTextAsync(
-            path: report,
-            contents: "# Coverage\n\n## Node\n\n"
-                + TABLE
-                + "| "
-                + CORE
-                + " | 50.0% | 1 | 2 |\n| "
-                + ROOT
-                + " | 10.0% | 1 | 10 |\n| **Overall (Node)** | **16.7%** | **2** | **12** |\n\n---\n\nCaptured at commit `old` on 2026-01-01.\n",
-            cancellationToken: this.CancellationToken()
-        );
+        const string before =
+            "# Coverage\n\n## Node\n\n"
+            + TABLE
+            + "| "
+            + CORE
+            + " | 50.0% | 1 | 2 |\n| "
+            + ROOT
+            + " | 10.0% | 1 | 10 |\n| **Overall (Node)** | **16.7%** | **2** | **12** |\n\n---\n\nCaptured at commit `old` on 2026-01-01.\n";
+        await File.WriteAllTextAsync(path: report, contents: before, cancellationToken: this.CancellationToken());
         string web = await this.WriteReportAsync("packages/web/coverage/cobertura-coverage.xml");
 
         JobResult result = await this.RunAsync(
@@ -257,21 +255,27 @@ public sealed class JobRunnerWorkspaceCoverageTests : TestBase, IDisposable
                 {
                     [web] = "packages/web",
                 },
-                CoverageReportPath = report,
-                CoverageReportComponent = WEB,
-                CoverageReportRemovedComponents = [ROOT],
+                CoverageMeasuredOnly = WEB,
             }
         );
 
         Assert.Empty(result.CoverageErrors);
+        Assert.NotNull(result.Coverage);
         Assert.Equal(
-            expected: "# Coverage\n\n## Node\n\n"
-                + TABLE
-                + "| "
-                + CORE
-                + " | 50.0% | 1 | 2 |\n| "
+            expected: new AssemblyCoverage(Name: WEB, LinesCovered: 2, LinesValid: 3, LineCoverage: 66.67d),
+            actual: Assert.Single(result.Coverage.Assemblies)
+        );
+        Assert.Null(result.CoverageReportPath);
+        Assert.Equal(
+            expected: CoverageFile.FILE_NAME
+                + " was not written: this run measured only "
                 + WEB
-                + " | 66.7% | 2 | 3 |\n| **Overall (Node)** | **60.0%** | **3** | **5** |\n\n---\n\nCaptured at commit `abc` on 2026-11-24.\n",
+                + ", so its figures are reported here alone. Only a coverage run of all writes "
+                + CoverageFile.FILE_NAME,
+            actual: result.CoverageReportNote
+        );
+        Assert.Equal(
+            expected: before,
             actual: await File.ReadAllTextAsync(path: report, cancellationToken: this.CancellationToken())
         );
     }

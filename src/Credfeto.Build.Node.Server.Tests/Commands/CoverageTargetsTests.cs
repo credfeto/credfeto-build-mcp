@@ -21,6 +21,5 @@ public sealed class CoverageTargetsTests : TestBase
 
         Assert.Empty(plan.Targets);
         Assert.Empty(plan.NotMeasured);
-        Assert.Empty(plan.RemovedComponents);
     }
 }

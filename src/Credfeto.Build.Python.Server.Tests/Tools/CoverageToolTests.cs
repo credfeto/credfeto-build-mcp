@@ -106,13 +106,13 @@ public sealed class CoverageToolTests : TestBase, IDisposable
         Assert.Equal(expected: "example", actual: job.CoverageComponents?[staleReport]);
         Assert.Same(expected: CoverageLanguage.Python, actual: job.CoverageLanguage);
         Assert.Equal(expected: this._fixture.Repository.Combine("COVERAGE.md"), actual: job.CoverageReportPath);
-        Assert.Null(job.CoverageReportComponent);
+        Assert.Null(job.CoverageMeasuredOnly);
         Assert.IsType<PytestOutputParser>(job.TestParser);
         Assert.False(condition: File.Exists(staleReport), userMessage: "an earlier report is never read as this run's");
     }
 
     [Fact]
-    public async Task ASingleProjectRunReplacesOnlyItsRowAsync()
+    public async Task ASingleProjectRunOnlyMeasuresAndWritesNoReportAsync()
     {
         await this.ProjectAsync();
 
@@ -120,8 +120,8 @@ public sealed class CoverageToolTests : TestBase, IDisposable
 
         Assert.False(condition: result.IsError, userMessage: TestTools.Text(result));
         JobDefinition job = this._fixture.Runner.Started.Single();
-        Assert.Equal(expected: "example", actual: job.CoverageReportComponent);
-        Assert.Equal(expected: this._fixture.Repository.Combine("COVERAGE.md"), actual: job.CoverageReportPath);
+        Assert.Equal(expected: "example", actual: job.CoverageMeasuredOnly);
+        Assert.Null(job.CoverageReportPath);
     }
 
     [Fact]

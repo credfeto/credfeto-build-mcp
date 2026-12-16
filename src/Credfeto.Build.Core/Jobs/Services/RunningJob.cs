@@ -144,7 +144,7 @@ internal sealed class RunningJob : IAsyncDisposable
         }
     }
 
-    public void SetCoverageReport(string path, string? note)
+    public void SetCoverageReport(string? path, string note)
     {
         lock (this._lock)
         {

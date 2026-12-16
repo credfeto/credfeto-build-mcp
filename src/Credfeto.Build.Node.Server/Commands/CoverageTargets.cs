@@ -81,7 +81,7 @@ public static class CoverageTargets
                 .OfType<CoverageTarget>()
         );
 
-        return new(Targets: targets, NotMeasured: notMeasured, RemovedComponents: []);
+        return new(Targets: targets, NotMeasured: notMeasured);
     }
 
     private static CoveragePlan One(NodeRepository repository, string choice)
@@ -95,16 +95,9 @@ public static class CoverageTargets
             return OneShared(repository: repository, choice: choice);
         }
 
-        if (Measure(repository: repository, package: package) is not { } target)
-        {
-            return new(Targets: [], NotMeasured: [], RemovedComponents: []);
-        }
-
-        // A workspace's row replaces its install root's row from before workspaces were measured one at a time
-        IReadOnlyList<string> removed =
-            !package.IsInstallRoot && RootOf(repository: repository, package: package) is { } root ? [root.Name] : [];
-
-        return new(Targets: [target], NotMeasured: [], RemovedComponents: removed);
+        return Measure(repository: repository, package: package) is { } target
+            ? new(Targets: [target], NotMeasured: [])
+            : new(Targets: [], NotMeasured: []);
     }
 
     // A shared directory alone: its install root's script limited to it, counting only its own lines
@@ -116,7 +109,7 @@ public static class CoverageTargets
             );
 
         return shared is null
-            ? new(Targets: [], NotMeasured: [], RemovedComponents: [])
+            ? new(Targets: [], NotMeasured: [])
             : SharedPlan(repository: repository, shared: shared, choice: choice);
     }
 
@@ -140,8 +133,7 @@ public static class CoverageTargets
                     Directory = directory,
                 },
             ],
-            NotMeasured: [],
-            RemovedComponents: []
+            NotMeasured: []
         );
     }
 

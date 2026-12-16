@@ -95,7 +95,7 @@ The `buildtest` properties that `build` and `test` pass are `-p:ApiCompatGenerat
 | `buildcheck` | `mode`: `pre_release` (default) or `release` | Starts `dotnet tool restore`, then `dotnet buildcheck -Solution <absolute solution> -WarningAsErrors true -PreReleaseBuild <true\|false>`; with no tool manifest it starts the globally installed `buildcheck` with the same arguments instead (see Quality tools below). |
 | `buildtest` | none | Starts the installed pre-commit `buildtest` script, with no arguments, from the repository root. |
 | `cleanup` | `scope`: `changed` (default) or `all` | Starts `dotnet tool restore`, then `dotnet cscleanup <files>` (in batches of 200); with no tool manifest it starts the globally installed `cscleanup <files>` instead (see Quality tools below). `changed` is the `.cs` files changed against the merge-base with the default branch, committed or not, untracked included; `all` is every tracked `.cs` file. `job_result` lists the files it changed in `changedFiles`. |
-| `coverage` | `project`: `all` (default) or one of the unit test projects | Starts the coverage run below for each chosen unit test project, one at a time, then combines the results. A successful run of `all` always rewrites the `## .NET` section of `COVERAGE.md` at the repository root; a single-project run replaces only its assembly's row and sums Overall again (see Coverage below). `job_result` gives the file's path in `coverageReportPath`. |
+| `coverage` | `project`: `all` (default) or one of the unit test projects | Starts the coverage run below for each chosen unit test project, one at a time, then combines the results. A successful run of `all` always rewrites the `## .NET` section of `COVERAGE.md` at the repository root; a single-project run only measures and never touches `COVERAGE.md` (see Coverage below). `job_result` gives the file's path in `coverageReportPath` when it was written, and `coverageReportNote` says whether it was. |
 | `detect` | none | The solution, its projects, the unit, integration and benchmark test projects, the timeout and any overrides error, detected afresh. |
 | `job_result` | `id`; `wait_seconds`: 0 to 600, default 240 | Waits up to `wait_seconds` for the job to finish, then returns the outcome: state, each step's exit code, test counts, failing test names, coverage, changed files, the masked last 40 lines of output, and the log path. `0` answers at once. |
 | `job_status` | `id` | A single, instant look at whether the job is still running, how long it has run and which step it is on. |
@@ -188,15 +188,12 @@ is the sum of the rows' counts. The percentage stays in the second column, where
 | **Overall (.NET)** | **82.1%** | **1234** | **1503** |
 ```
 
-A component with no coverable lines is `0.0%` with counts of 0, and an `n/a` row with no counts counts as 0 of 0.
+A component with no coverable lines is `0.0%` with counts of 0.
 
-A single-project run updates `COVERAGE.md` too, under the same lock: it replaces only the row of the project's
-assembly (adding it in order if it is new) and sums Overall again from every row's counts, so the section matches what
-a run of `all` gives for the same code (each test project measures only its own assembly). `coverageReportNote` in
-`job_result` says what it did. When another row has no counts (a file written before they were recorded), Overall is
-left as it was and `coverageReportNote` names those rows; the next run of `all` fills them in. A single-project run
-never creates the file or a missing `.NET` table, and writes nothing when its run did not measure its assembly;
-`coverageErrors` says why.
+A single-project run only measures: it never touches `COVERAGE.md`, because one assembly's figures cannot stand for
+the whole `.NET` section. Its figures are returned in `job_result` alone (`coverage` and `coverageMarkdown`), with no
+`coverageReportPath`. `coverageReportNote` in `job_result` always says whether `COVERAGE.md` was written: a run of
+`all` that wrote it says so, and a single-project run says it was not written and that only a run of `all` writes it.
 
 ### Per-repository overrides
 
@@ -367,7 +364,7 @@ watched directory, or by the next `detect` call, which always detects afresh.
 | --- | --- | --- |
 | `add_package` | `package_id`, `version` (optional), `dev`, `package` | `npm install <id>@<version>` into one package's `package.json` (`--save-dev` with `dev`), then lists the version installed. |
 | `build` | `package`, `args` (optional list) | `npm run build`, with `args` after `--`; offered only when some package has a `build` script. See Script arguments below. |
-| `coverage` | `package` | Measures each package as its own row, one run per package: the package's own coverage script, otherwise its install root's script limited to the package's directory; source outside every workspace that the install root's settings cover gets a row per directory. Reads the Cobertura report each run writes; offered only when some package can be measured. With `package` `all`, a successful run always writes the `## Node` section of `COVERAGE.md`; a single-package run replaces only its own row. See Node coverage below. |
+| `coverage` | `package` | Measures each package as its own row, one run per package: the package's own coverage script, otherwise its install root's script limited to the package's directory; source outside every workspace that the install root's settings cover gets a row per directory. Reads the Cobertura report each run writes; offered only when some package can be measured. With `package` `all`, a successful run always writes the `## Node` section of `COVERAGE.md`; a single-package run only measures and never touches `COVERAGE.md`. See Node coverage below. |
 | `detect` | none | Lists the install roots and their lock files, the packages with their directories, install roots, scripts and test runners, the timeout and any overrides error, as they are now. |
 | `job_result`, `job_status` | `id`; `wait_seconds` on `job_result` | As for the .NET server: `job_result` waits for the job to finish. |
 | `lint` | `package`, `args` (optional list) | `npm run lint`, with `args` after `--`; offered only when some package has a `lint` script. See Script arguments below. |
@@ -497,10 +494,8 @@ measured is exactly what the repository configured; when no package can be measu
   every other section as it is. It is not written when a run fails, a report is missing or unreadable, or the head
   SHA cannot be read; `coverageErrors` says why. There is no option to skip the report. Rows carry covered and
   coverable line counts, as in the `.NET` section.
-- **One package:** a single-package run replaces only that package's row of the `## Node` table and sums
-  Overall (Node) again from every row's counts, exactly as a single-project .NET run does (including leaving Overall
-  unchanged, and saying why in `coverageReportNote`, when a row has no counts). A workspace package's run also
-  removes its install root's row, left from before workspaces were measured one at a time.
+- **One package:** a single-package run only measures and reports its figures in `job_result`; it never touches
+  `COVERAGE.md`, exactly as a single-project .NET run does, and `coverageReportNote` says it was not written.
 
 ### Installing and running the Node server
 
@@ -565,7 +560,7 @@ the lock files and `.ai/commands.json` are debounced and detected again, and the
 
 | Tool | Parameters | What it does |
 | --- | --- | --- |
-| `coverage` | `package` (`all` default) | `coverage run -m pytest` (the `test` flags) and `coverage xml`, read as one row per project. With `package` `all`, a successful run always writes the `## Python` section of `COVERAGE.md`; a single-project run replaces only its own row. See Python coverage below. |
+| `coverage` | `package` (`all` default) | `coverage run -m pytest` (the `test` flags) and `coverage xml`, read as one row per project. With `package` `all`, a successful run always writes the `## Python` section of `COVERAGE.md`; a single-project run only measures and never touches `COVERAGE.md`. See Python coverage below. |
 | `detect` | none | Lists the projects with their directories, installers, manifests, `requires-python`, test extras and groups, whether pytest and coverage are declared and why a project is unsupported, plus the `python3` on `PATH`, the timeout and any overrides error. With no manifest, it lists the directories holding Python test files instead. |
 | `job_result`, `job_status` | `id`; `wait_seconds` on `job_result` | As for the other servers: `job_result` waits for the job to finish. |
 | `lint` | `scope` (`all` default, `changed`), `package` | What the global pre-commit hook and super-linter run for Python; see Python lint below. |
@@ -626,8 +621,8 @@ commit and a clean CI lint:
   (after Node and before Shell) and the commit line of `COVERAGE.md` at the repository root, and leaves every other
   section as it is. There is no option to skip it. A hand-written Python section of any shape is replaced by the
   standard table on the first write.
-- **One project:** a single-project run replaces only that project's row and sums Overall (Python) again from every
-  row's counts, exactly as the `.NET` and Node tools do.
+- **One project:** a single-project run only measures and reports its figures in `job_result`; it never touches
+  `COVERAGE.md`, exactly as the `.NET` and Node tools do, and `coverageReportNote` says it was not written.
 - **Failures:** a failed run (failing tests, or no tests collected) stops the job and records nothing.
 
 ### Installing and running the Python server

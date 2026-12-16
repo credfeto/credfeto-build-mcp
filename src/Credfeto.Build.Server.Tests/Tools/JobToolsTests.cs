@@ -254,7 +254,7 @@ public sealed class JobToolsTests : TestBase, IDisposable
     }
 
     [Fact]
-    public async Task JobStarterPassesTheReportAndTheComponentItIsLimitedToAsync()
+    public async Task JobStarterPassesTheReportPathOfAFullRunAsync()
     {
         _ = await JobStarter.StartAsync(
             runner: this._runner,
@@ -263,18 +263,43 @@ public sealed class JobToolsTests : TestBase, IDisposable
             kind: "coverage",
             steps: [],
             testParser: null,
-            coverage: new(Files: [], ReportPath: "/repo/COVERAGE.md", Language: CoverageLanguage.Node, Components: null)
-            {
-                ReportComponent = "web",
-            },
+            coverage: new(
+                Files: [],
+                ReportPath: "/repo/COVERAGE.md",
+                Language: CoverageLanguage.Node,
+                Components: null
+            ),
             changedFiles: null,
             cancellationToken: this.CancellationToken()
         );
 
         JobDefinition definition = Assert.Single(this._runner.Started);
         Assert.Equal(expected: "/repo/COVERAGE.md", actual: definition.CoverageReportPath);
-        Assert.Equal(expected: "web", actual: definition.CoverageReportComponent);
+        Assert.Null(definition.CoverageMeasuredOnly);
         Assert.Same(expected: CoverageLanguage.Node, actual: definition.CoverageLanguage);
+    }
+
+    [Fact]
+    public async Task JobStarterPassesTheOneComponentASingleRunMeasuresAsync()
+    {
+        _ = await JobStarter.StartAsync(
+            runner: this._runner,
+            repositoryRoot: this._repository.Path,
+            timeout: TimeSpan.FromMinutes(7),
+            kind: "coverage",
+            steps: [],
+            testParser: null,
+            coverage: new(Files: [], ReportPath: null, Language: CoverageLanguage.Node, Components: null)
+            {
+                MeasuredOnly = "web",
+            },
+            changedFiles: null,
+            cancellationToken: this.CancellationToken()
+        );
+
+        JobDefinition definition = Assert.Single(this._runner.Started);
+        Assert.Null(definition.CoverageReportPath);
+        Assert.Equal(expected: "web", actual: definition.CoverageMeasuredOnly);
     }
 
     [Fact]
