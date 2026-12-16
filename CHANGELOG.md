@@ -12,6 +12,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Security
 ### Added
 ### Fixed
+- Single-package/project coverage runs no longer write COVERAGE.md; only a full run does (#84)
 ### Changed
 ### Deprecated
 ### Removed
