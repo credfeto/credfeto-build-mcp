@@ -76,11 +76,11 @@ public sealed class ToolCallTests : TestBase, IDisposable
         Assert.False(condition: result.IsError, userMessage: Text(result));
         JobDefinition definition = Assert.Single(this._runner.Started);
         Assert.Equal(expected: this._repository.Combine("COVERAGE.md"), actual: definition.CoverageReportPath);
-        Assert.Null(definition.CoverageReportComponent);
+        Assert.Null(definition.CoverageMeasuredOnly);
     }
 
     [Fact]
-    public async Task CoverageOfOneProjectUpdatesOnlyItsAssemblysRowAsync()
+    public async Task CoverageOfOneProjectOnlyMeasuresItsAssemblyAndWritesNoReportAsync()
     {
         CallToolResult result = await this.CallAsync(
             name: "coverage",
@@ -89,8 +89,8 @@ public sealed class ToolCallTests : TestBase, IDisposable
 
         Assert.False(condition: result.IsError, userMessage: Text(result));
         JobDefinition definition = Assert.Single(this._runner.Started);
-        Assert.Equal(expected: this._repository.Combine("COVERAGE.md"), actual: definition.CoverageReportPath);
-        Assert.Equal(expected: "Example.Api", actual: definition.CoverageReportComponent);
+        Assert.Null(definition.CoverageReportPath);
+        Assert.Equal(expected: "Example.Api", actual: definition.CoverageMeasuredOnly);
     }
 
     [Fact]

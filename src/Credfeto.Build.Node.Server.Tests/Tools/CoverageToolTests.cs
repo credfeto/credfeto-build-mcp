@@ -316,8 +316,8 @@ public sealed class CoverageToolTests : TestBase, IDisposable
             actual: definition.Steps[1].Arguments,
             comparer: StringComparer.Ordinal
         );
-        Assert.Equal(expected: "src/shared", actual: definition.CoverageReportComponent);
-        Assert.Empty(definition.CoverageReportRemovedComponents);
+        Assert.Null(definition.CoverageReportPath);
+        Assert.Equal(expected: "src/shared", actual: definition.CoverageMeasuredOnly);
         Assert.Equal(expected: [rootReport], actual: definition.CoverageFiles, comparer: StringComparer.Ordinal);
         Assert.NotNull(definition.CoverageComponentDirectories);
         Assert.Equal(expected: "src/shared", actual: definition.CoverageComponentDirectories[rootReport]);
@@ -429,11 +429,11 @@ public sealed class CoverageToolTests : TestBase, IDisposable
             actual: definition.CoverageFiles,
             comparer: StringComparer.Ordinal
         );
-        Assert.Empty(definition.CoverageReportRemovedComponents);
+        Assert.Equal(expected: this.InRepository(CoverageFile.FILE_NAME), actual: definition.CoverageReportPath);
     }
 
     [Fact]
-    public async Task CoverageOfOneWorkspaceRemovesItsInstallRootsRowAsync()
+    public async Task CoverageOfOneWorkspaceOnlyMeasuresItAsync()
     {
         CallToolResult result = await this.CallAsync(
             repository: this.ScopedWorkspace(NodeTestRunner.Jest),
@@ -442,12 +442,8 @@ public sealed class CoverageToolTests : TestBase, IDisposable
 
         Assert.False(condition: result.IsError, userMessage: Text(result));
         JobDefinition definition = Assert.Single(this._runner.Started);
-        Assert.Equal(expected: WEB, actual: definition.CoverageReportComponent);
-        Assert.Equal(
-            expected: [ROOT],
-            actual: definition.CoverageReportRemovedComponents,
-            comparer: StringComparer.Ordinal
-        );
+        Assert.Null(definition.CoverageReportPath);
+        Assert.Equal(expected: WEB, actual: definition.CoverageMeasuredOnly);
         Assert.Equal(
             expected: ["restore .", "test:coverage " + ROOT + " packages/web"],
             actual: definition.Steps.Select(static step => step.Name),
@@ -532,11 +528,11 @@ public sealed class CoverageToolTests : TestBase, IDisposable
         Assert.False(condition: result.IsError, userMessage: Text(result));
         JobDefinition definition = Assert.Single(this._runner.Started);
         Assert.Equal(expected: this.InRepository(CoverageFile.FILE_NAME), actual: definition.CoverageReportPath);
-        Assert.Null(definition.CoverageReportComponent);
+        Assert.Null(definition.CoverageMeasuredOnly);
     }
 
     [Fact]
-    public async Task CoverageOfOnePackageUpdatesOnlyItsRowAsync()
+    public async Task CoverageOfOnePackageOnlyMeasuresItAndWritesNoReportAsync()
     {
         CallToolResult result = await this.CallAsync(
             repository: this.Workspace(coverageScript: null, coverageFile: null, rootScripts: []),
@@ -545,8 +541,8 @@ public sealed class CoverageToolTests : TestBase, IDisposable
 
         Assert.False(condition: result.IsError, userMessage: Text(result));
         JobDefinition definition = Assert.Single(this._runner.Started);
-        Assert.Equal(expected: this.InRepository(CoverageFile.FILE_NAME), actual: definition.CoverageReportPath);
-        Assert.Equal(expected: WEB, actual: definition.CoverageReportComponent);
+        Assert.Null(definition.CoverageReportPath);
+        Assert.Equal(expected: WEB, actual: definition.CoverageMeasuredOnly);
     }
 
     [Fact]

@@ -32,7 +32,7 @@ public sealed class CoverageTool : BuildTool
         : base(
             name: ToolNames.COVERAGE,
             title: "Measure Python line coverage",
-            description: "Starts a job that runs coverage run -m pytest (the test tool's flags) with each chosen project's .venv interpreter from the project's directory, then coverage xml to a server-owned file, installing first when the venv is missing or its manifests changed. The repository's own coverage configuration applies. Line coverage is reported per project and Overall. With package all, a successful run always writes its figures into the Python section and commit line of COVERAGE.md at the repository root, leaving every other section as it is; a single-project run replaces only that project's row and sums Overall (Python) again from every row's line counts, leaving Overall unchanged when a row has no counts. A failed run records nothing. Returns the job id at once; call job_result to wait for its outcome. "
+            description: "Starts a job that runs coverage run -m pytest (the test tool's flags) with each chosen project's .venv interpreter from the project's directory, then coverage xml to a server-owned file, installing first when the venv is missing or its manifests changed. The repository's own coverage configuration applies. Line coverage is reported per project and Overall. With package all, a successful run always writes its figures into the Python section and commit line of COVERAGE.md at the repository root, leaving every other section as it is. A single-project run only measures: its figures are reported in job_result and COVERAGE.md is never touched. job_result's coverageReportNote says whether COVERAGE.md was written. A failed run records nothing. Returns the job id at once; call job_result to wait for its outcome. "
                 + JobToolText.ONE_JOB_AT_A_TIME,
             schema: [package],
             readOnly: false
@@ -71,8 +71,8 @@ public sealed class CoverageTool : BuildTool
         }
 
         // A run of every project always records its figures in COVERAGE.md (the repository owner's rule: there is no
-        // option not to). A single-project run replaces only its project's row and sums Overall again from the rows'
-        // line counts
+        // option not to). A single-project run only reports its figures: one project cannot stand for the whole Python
+        // section
         bool all = StringComparer.Ordinal.Equals(x: choice, y: PythonDetector.ALL_PROJECTS);
 
         string status = await JobStarter.StartAsync(
@@ -88,12 +88,12 @@ public sealed class CoverageTool : BuildTool
             testParser: new PytestOutputParser(),
             coverage: new(
                 Files: [.. components.Keys],
-                ReportPath: Path.Combine(path1: repository.RepositoryRoot, path2: CoverageFile.FILE_NAME),
+                ReportPath: all ? Path.Combine(path1: repository.RepositoryRoot, path2: CoverageFile.FILE_NAME) : null,
                 Language: CoverageLanguage.Python,
                 Components: components
             )
             {
-                ReportComponent = all ? null : projects[0].Name,
+                MeasuredOnly = all ? null : projects[0].Name,
             },
             changedFiles: null,
             cancellationToken: cancellationToken

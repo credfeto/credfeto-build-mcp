@@ -12,8 +12,11 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ### Security
 ### Added
 ### Fixed
-- Single-package/project coverage runs no longer write COVERAGE.md; only a full run does (#84)
+- A single-project/package coverage run no longer writes COVERAGE.md; only a full run does (#84)
+- Coverage job_result states whether COVERAGE.md was written (#84)
+- Removed the single-row replace code from the coverage writer (#84)
 ### Changed
+- Bumped FunFair.CodeAnalysis to 7.2.33.2891 and xunit.v3.aot.mtp-v2 to 4.0.4 to fix NU1603
 ### Deprecated
 ### Removed
 ### Deployment Changes

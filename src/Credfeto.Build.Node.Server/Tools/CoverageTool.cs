@@ -37,7 +37,7 @@ public sealed class CoverageTool : BuildTool
             title: "Measure npm line coverage",
             description: "Starts a job that measures the line coverage of the package chosen in package, each package as its own row, with CI=true, installing first when node_modules is missing or older than the lock file. A package runs its own coverage script (test:coverage, or node.coverageScript in .ai/commands.json); a workspace package without one runs its install root's coverage script from the install root with the workspace's directory after --, when the install root's runner is Vitest or Jest. An install root with workspaces is measured one workspace at a time; workspaces in node.coverageExclude are left out, and job_result names any other workspace that could not be measured. The install root's script also reports the files its configuration covers outside every workspace, so with package all each of its reports is split by directory into a row per workspace and per shared directory (a directory that is not a package, such as shared source, build scripts or a patched package, named by its path; detect lists them), a line hit in any run counting as hit, so Overall (Node) matches one run of the whole repository; one more run of the install root's script with the shared directories after -- and --passWithNoTests runs the tests kept there. A single workspace or shared directory counts only its own lines from its own run. Each run's Cobertura report ("
                 + CoverageScripts.DEFAULT_FILE
-                + " in the package's directory, or node.coverageFile) is read; the script must enable its runner's cobertura reporter, and nothing is added to it. With package all, a successful run always replaces the Node section and commit line of COVERAGE.md at the repository root, leaving every other section as it is; a single-package run replaces only that package's row (removing its install root's row) and sums Overall (Node) again from every row's line counts, leaving Overall unchanged when a row has no counts. A failing or killed run leaves COVERAGE.md unchanged, and job_result names the packages with no report. Vitest and Jest get --maxWorkers set to as many workers as the memory limit (cgroup, else MemAvailable) holds at 1536 MB each, or node.memoryPerWorkerMb, never more than the processor count; Jest also gets --workerIdleMemoryLimit at that budget. job_result reports the limit and worker count, and says when a step exiting 137 was most likely out of memory. Returns the job id at once; call job_result to wait for its outcome. "
+                + " in the package's directory, or node.coverageFile) is read; the script must enable its runner's cobertura reporter, and nothing is added to it. With package all, a successful run always replaces the Node section and commit line of COVERAGE.md at the repository root, leaving every other section as it is. A single-package run only measures: its figures are reported in job_result and COVERAGE.md is never touched. job_result's coverageReportNote says whether COVERAGE.md was written. A failing or killed run leaves COVERAGE.md unchanged, and job_result names the packages with no report. Vitest and Jest get --maxWorkers set to as many workers as the memory limit (cgroup, else MemAvailable) holds at 1536 MB each, or node.memoryPerWorkerMb, never more than the processor count; Jest also gets --workerIdleMemoryLimit at that budget. job_result reports the limit and worker count, and says when a step exiting 137 was most likely out of memory. Returns the job id at once; call job_result to wait for its outcome. "
                 + JobToolText.ONE_JOB_AT_A_TIME,
             schema: [package],
             readOnly: false
@@ -74,8 +74,8 @@ public sealed class CoverageTool : BuildTool
         DeleteStaleReports(plan.Targets);
 
         // A run of every package always records its figures in COVERAGE.md (the repository owner's rule: there is no
-        // option not to). A single-package run replaces only its package's row and sums Overall again from the rows'
-        // line counts
+        // option not to). A single-package run only reports its figures: one package cannot stand for the whole Node
+        // section
         bool all = StringComparer.Ordinal.Equals(x: choice, y: ScriptTargets.ALL);
         ResourceNote resources = this._context.Resources.Plan(
             WorkerLimits.MemoryPerWorkerMb(repository: repository, coverage: true)
@@ -99,7 +99,7 @@ public sealed class CoverageTool : BuildTool
             testParser: CompositeTestOutputParser.For(targets.Select(static target => target.Run.Package.TestRunner)),
             coverage: new(
                 Files: [.. targets.Select(static target => target.ReportPath)],
-                ReportPath: Path.Combine(path1: repository.RepositoryRoot, path2: CoverageFile.FILE_NAME),
+                ReportPath: all ? Path.Combine(path1: repository.RepositoryRoot, path2: CoverageFile.FILE_NAME) : null,
                 Language: CoverageLanguage.Node,
                 Components: targets.ToDictionary(
                     keySelector: static target => target.ReportPath,
@@ -108,10 +108,9 @@ public sealed class CoverageTool : BuildTool
                 )
             )
             {
-                ReportComponent = all ? null : targets[0].Component,
+                MeasuredOnly = all ? null : targets[0].Component,
                 ComponentDirectories = Directories(targets),
                 ComponentRoutes = Routes(targets),
-                RemovedComponents = plan.RemovedComponents,
             },
             changedFiles: null,
             note: NotMeasuredNote(plan.NotMeasured),

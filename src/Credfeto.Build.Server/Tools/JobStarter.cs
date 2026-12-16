@@ -128,12 +128,11 @@ public static class JobStarter
             ChangedFiles = changedFiles,
             Note = note,
             CoverageReportPath = coverage.ReportPath,
-            CoverageReportComponent = coverage.ReportComponent,
+            CoverageMeasuredOnly = coverage.MeasuredOnly,
             CoverageLanguage = coverage.Language,
             CoverageComponents = coverage.Components,
             CoverageComponentDirectories = coverage.ComponentDirectories,
             CoverageComponentRoutes = coverage.ComponentRoutes,
-            CoverageReportRemovedComponents = coverage.RemovedComponents,
             Resources = resources,
         };
 
